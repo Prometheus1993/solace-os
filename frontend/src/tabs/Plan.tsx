@@ -1,10 +1,20 @@
 import { useEffect, useState } from 'react';
+import Markdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Card } from './parts.tsx';
+import { isSafeLink } from './plan-links.ts';
 
 const API = '/api/settings/training-plan';
 
-/** BODY: one free-text training plan, edited inline and stored server-side in app_settings. Shown as plain text
- *  with its line breaks kept; nothing is parsed. */
+// Raw HTML stays off (no rehype-raw). Wide tables scroll in their own wrapper; links are clickable only for http(s).
+const MD_COMPONENTS: Components = {
+  table: ({ node: _node, ...props }) => <div className="plan__table-wrap"><table {...props} /></div>,
+  a: ({ node: _node, href, children, ...props }) =>
+    isSafeLink(href) ? <a {...props} href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
+};
+
+/** BODY: one free-text training plan, edited inline and stored server-side in app_settings. Read mode renders it as
+ *  markdown (GFM: tables, task lists); the note itself is stored as typed. */
 export function Plan({ onSaved }: { onSaved: () => void | Promise<void> }) {
   const [text, setText] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -35,29 +45,31 @@ export function Plan({ onSaved }: { onSaved: () => void | Promise<void> }) {
     }
   };
 
+  const editing = draft !== null;
+  const empty = text !== null && text.trim() === '';
   return (
-    <Card title="Training plan">
-      <div className="plan">
-        {draft !== null ? (
-          <>
-            <textarea className="parts-input plan__input" aria-label="Training plan" value={draft} onChange={(e) => setDraft(e.target.value)} />
-            <div className="plan__buttons">
-              <button className="parts-button" disabled={busy} onClick={save}>Save</button>
-              <button className="parts-button" disabled={busy} onClick={() => { setDraft(null); setMsg(''); }}>Cancel</button>
-            </div>
-          </>
-        ) : (
-          <>
-            {text === null ? <div className="plan__empty">Loading…</div>
-              : text.trim() === '' ? <div className="plan__empty">No plan yet. Paste your training schedule here to keep it next to your runs and strength.</div>
-              : <p className="plan__text">{text}</p>}
-            <div className="plan__buttons">
-              <button className="parts-button" disabled={text === null} onClick={() => setDraft(text ?? '')}>{text?.trim() ? 'Edit' : 'Add plan'}</button>
-            </div>
-          </>
-        )}
-        {msg && <div className="plan__msg">{msg}</div>}
-      </div>
+    <Card
+      className="plan-card"
+      title="Training plan"
+      headerRight={!editing && <button className="parts-button" disabled={text === null} onClick={() => setDraft(text ?? '')}>{empty ? 'Add plan' : 'Edit'}</button>}
+    >
+      {editing ? (
+        <div className="plan plan--edit">
+          <textarea className="parts-input plan__input" aria-label="Training plan" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <div className="plan__buttons">
+            <button className="parts-button" disabled={busy} onClick={save}>Save</button>
+            <button className="parts-button" disabled={busy} onClick={() => { setDraft(null); setMsg(''); }}>Cancel</button>
+          </div>
+          {msg && <div className="plan__msg">{msg}</div>}
+        </div>
+      ) : (
+        <div className="plan plan--read">
+          {text === null ? <div className="plan__empty">Loading…</div>
+            : empty ? <div className="plan__empty">No plan yet. Paste your training schedule here to keep it next to your runs and strength.</div>
+            : <div className="plan__md"><Markdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{text}</Markdown></div>}
+          {msg && <div className="plan__msg">{msg}</div>}
+        </div>
+      )}
     </Card>
   );
 }

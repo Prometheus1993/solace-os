@@ -12,7 +12,7 @@ import {
   type SchoolTaskInput,
   type SeriesInput,
 } from '@solace/core';
-import { demoDbPath, logStrengthSession, recomputeStats, recordVolumeBought } from '@solace/data';
+import { demoDbPath, logStrengthSession, recomputeStats, recordVolumeBought, type SqliteRepository } from '@solace/data';
 
 // Fake, deterministic demo data for `seed --demo`. Everything is invented (generic names, public-domain book titles)
 // and dated relative to clock.today(), so the same date always yields identical data. Writes go through the
@@ -33,6 +33,21 @@ export function prepareDemoDb(reset: boolean, cwd: string = process.cwd()): stri
   for (const f of trio) rmSync(f, { force: true });
   return path;
 }
+
+// A short made-up plan for the BODY PLAN note (markdown: heading, table, list, one task-list item).
+const DEMO_PLAN = `## Demo week
+
+| Day | Session | Target |
+| --- | --- | --- |
+| Mon | Easy run | 6 km |
+| Wed | Strength: Pull | 3 x 10 |
+| Sat | Long run | 12 km |
+
+- Keep easy days easy
+- Sleep before intensity
+
+- [ ] Book a race for spring
+`;
 
 async function seedTraining(repo: Repository, clock: Clock): Promise<void> {
   const today = clock.today();
@@ -194,8 +209,9 @@ const readPatch = (state: string, readDate: string): CopyPatch =>
   state === 'read' ? { readStatus: 'read', readDate } : { readStatus: state === 'reading' ? 'reading' : 'unread', readDate: null };
 
 /** Fill an empty, migrated DB with the full demo dataset and recompute the stat tracks. `clock.today()` anchors every date. */
-export async function seedDemo(repo: Repository, clock: Clock, table: PriceTable): Promise<void> {
+export async function seedDemo(repo: SqliteRepository, clock: Clock, table: PriceTable): Promise<void> {
   await seedTraining(repo, clock);
+  await repo.setSetting('training_plan', DEMO_PLAN, `${clock.today()}T00:00:00.000Z`);
   await seedSchool(repo, clock);
   await seedArchives(repo, clock, table);
   await recomputeStats(repo, clock);
