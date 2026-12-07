@@ -426,3 +426,25 @@ describe('POST /api/sync-garmin in the demo', () => {
     expect(await call('POST', '/api/sync-garmin')).toMatchObject({ status: 200, body: { ok: false, error: 'fetch', message: 'Garmin sync is disabled in the demo.' } });
   });
 });
+
+describe('training plan note routes (#58)', () => {
+  it('GET is empty when unset; PUT round-trips text with line breaks and stores it under training_plan', async () => {
+    const { repo, call } = realRoutes();
+    expect(await call('GET', '/api/settings/training-plan')).toMatchObject({ status: 200, body: { text: '' } });
+    const text = 'Mon: easy run\nWed: intervals\n\nSun: long run';
+    expect(await call('PUT', '/api/settings/training-plan', { text })).toMatchObject({ status: 200, body: { text } });
+    expect(await repo.getSetting('training_plan')).toBe(text);
+    expect((await call('GET', '/api/settings/training-plan')).body).toEqual({ text });
+    await call('PUT', '/api/settings/training-plan', { text: '' });
+    expect((await call('GET', '/api/settings/training-plan')).body).toEqual({ text: '' });
+  });
+
+  it('PUT refuses a non-string and a text over 20000 characters with 400, saving nothing', async () => {
+    const { repo, call } = realRoutes();
+    for (const text of [5, null, undefined, ['x'], 'x'.repeat(20001)]) {
+      expect((await call('PUT', '/api/settings/training-plan', { text })).status).toBe(400);
+    }
+    expect(await repo.getSetting('training_plan')).toBeNull();
+    expect((await call('PUT', '/api/settings/training-plan', { text: 'x'.repeat(20000) })).status).toBe(200);
+  });
+});

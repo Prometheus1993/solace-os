@@ -8,6 +8,7 @@ export const TERMINAL_FOLDERS = [
     { id: 'running', label: 'RUNS' },
     { id: 'strength', label: 'STRENGTH' },
     { id: 'vitals', label: 'VITALS' },
+    { id: 'plan', label: 'PLAN' },
   ] },
   { id: 'study', label: 'STUDY', views: [
     { id: 'school-term', label: 'SCHOOL TERM' },

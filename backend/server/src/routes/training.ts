@@ -3,6 +3,9 @@ import type { Deps } from '../deps.ts';
 import { BadRequest, json, jsonBody, type Routes } from '../http.ts';
 import { goalField, isoOf, num, str } from '../validate.ts';
 
+const TRAINING_PLAN_SETTING = 'training_plan';
+const TRAINING_PLAN_MAX_CHARS = 20000;
+
 /** The dashboard DTO plus everything that feeds the stat tracks: Garmin sync, weigh-ins, goals. */
 export function trainingRoutes({ repo, clock, serialize, sync, sky }: Deps): Routes {
   return {
@@ -22,6 +25,18 @@ export function trainingRoutes({ repo, clock, serialize, sync, sky }: Deps): Rou
         if (out.state === 'busy') return json(res, 409, { ok: false, error: 'busy', message: 'A Garmin sync is already running.' });
         if (out.state === 'failed') return json(res, 200, { ok: false, error: out.kind, message: out.message });
         json(res, 200, { ok: true, summary: out.summary, dashboard: await assembleDashboard(repo, clock, await sky()) });
+      },
+    },
+
+    // The PLAN note (BODY): one free-text training schedule in app_settings. No parsing, no history.
+    '/api/settings/training-plan': {
+      GET: async ({ res }) => json(res, 200, { text: (await repo.getSetting(TRAINING_PLAN_SETTING)) ?? '' }),
+      PUT: async ({ req, res }) => {
+        const b = await jsonBody(req);
+        const text = b['text'];
+        if (typeof text !== 'string' || text.length > TRAINING_PLAN_MAX_CHARS) throw new BadRequest(`text must be a string of at most ${TRAINING_PLAN_MAX_CHARS} characters`);
+        await repo.setSetting(TRAINING_PLAN_SETTING, text, new Date().toISOString());
+        json(res, 200, { text });
       },
     },
 
