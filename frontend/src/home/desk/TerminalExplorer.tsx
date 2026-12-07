@@ -4,6 +4,7 @@ import { Dashboard } from '../../Dashboard.tsx';
 import { Running } from '../../tabs/Running.tsx';
 import { Strength } from '../../tabs/Strength.tsx';
 import { Body } from '../../tabs/Body.tsx';
+import { Plan } from '../../tabs/Plan.tsx';
 import { SchoolTasks } from '../../tabs/SchoolTasks.tsx';
 import { Missions } from '../../tabs/Missions.tsx';
 import { Series } from '../../tabs/Series.tsx';
@@ -96,6 +97,7 @@ export function TerminalExplorer({ dto, target, onSelect, onClose, onReload }: {
           {view('running', 'body', <Running dto={dto} />)}
           {view('strength', 'body', <Strength dto={dto} onReload={saved} />)}
           {view('vitals', 'body', <Body dto={dto} onReload={saved} />)}
+          {view('plan', 'body', <Plan onSaved={saved} />)}
           {view('school-term', 'study', <>
             <FilterTabs<string>
               active={course}

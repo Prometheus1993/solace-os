@@ -13,6 +13,9 @@ Rules:
 
 ## [Unreleased]
 
+### Added
+- BODY (#58): a PLAN tab (`#body/plan`) with one editable text note for your current training schedule, saved in the app settings (`GET`/`PUT /api/settings/training-plan`, up to 20000 characters). Plain text, no import.
+
 ### Fixed
 - Desk layout (#51): the "Layout saved on this device." and "Layout changes cancelled." messages now disappear after about 4 seconds; the storage-failure message stays until you edit again.
 
