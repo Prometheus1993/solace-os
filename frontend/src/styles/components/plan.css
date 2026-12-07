@@ -1,8 +1,37 @@
 /* frontend/src/tabs/Plan.tsx — the BODY plan note (prefix `plan`). */
 
-.plan { display: flex; flex-direction: column; gap: 10px; }
-.plan__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-body); font-size: var(--fs-lg); line-height: 1.6; color: var(--color-text-1); }
+/* The card fills the view; only the note (or the textarea) scrolls, so the title row and Edit button stay put. */
+.te-view .plan-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.plan { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.plan--read { overflow-y: auto; scrollbar-width: thin; }
 .plan__empty { font-size: 12.5px; line-height: 1.6; color: var(--color-text-2); }
-.plan__input { height: auto; min-height: 260px; padding: 10px; resize: vertical; line-height: 1.5; }
-.plan__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.plan__msg { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-2); }
+.plan__input { flex: 1; min-height: 0; height: auto; padding: 10px; resize: none; overflow-y: auto; line-height: 1.5; scrollbar-width: thin; }
+.plan__buttons { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+.plan__msg { font-family: var(--font-mono); font-size: 12px; color: var(--color-text-2); flex-shrink: 0; }
+
+/* Rendered markdown */
+.plan__md { font-family: var(--font-body); font-size: var(--fs-md); line-height: 1.6; color: var(--color-text-1); overflow-wrap: anywhere; }
+.plan__md > :first-child { margin-top: 0; }
+.plan__md > :last-child { margin-bottom: 0; }
+.plan__md h1, .plan__md h2, .plan__md h3, .plan__md h4, .plan__md h5, .plan__md h6 { font-family: var(--font-title); font-weight: 600; line-height: 1.25; margin: 1.2em 0 .5em; color: var(--color-text-1); }
+.plan__md h1 { font-size: var(--fs-2xl); }
+.plan__md h2 { font-size: var(--fs-xl); }
+.plan__md h3 { font-size: var(--fs-lg); }
+.plan__md h4, .plan__md h5, .plan__md h6 { font-size: var(--fs-md); }
+.plan__md p, .plan__md ul, .plan__md ol { margin: 0 0 .8em; }
+.plan__md ul, .plan__md ol { padding-left: 1.4em; }
+.plan__md li > ul, .plan__md li > ol { margin: .2em 0 0; }
+.plan__md ul:has(> .task-list-item) { list-style: none; padding-left: 0; }
+.plan__md .task-list-item input { margin-right: 8px; accent-color: var(--color-cyan); cursor: default; }
+.plan__md strong { font-weight: 700; }
+.plan__md a { color: var(--color-cyan); text-decoration: underline; text-underline-offset: 2px; }
+.plan__md hr { border: 0; border-top: 1px solid var(--color-border); margin: 1em 0; }
+.plan__md blockquote { margin: 0 0 .8em; padding-left: 12px; border-left: 2px solid var(--color-border); color: var(--color-text-2); }
+.plan__md code { font-family: var(--font-mono); font-size: var(--fs-sm); }
+
+/* Tables: scroll sideways inside their own wrapper */
+.plan__table-wrap { overflow-x: auto; margin: 0 0 .8em; scrollbar-width: thin; }
+.plan__md table { border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 400; }
+.plan__md th, .plan__md td { border: 1px solid var(--color-border); padding: 5px 10px; text-align: left; white-space: nowrap; font-weight: 400; }
+.plan__md th { color: var(--color-text-2); background: var(--color-surface-1); }
+.plan__md td strong, .plan__md th strong { font-weight: 400; }

@@ -92,6 +92,13 @@ describe('prepareDemoDb', () => {
     return cwd;
   };
 
+  it('seeds a fake markdown training plan', async () => {
+    const { repo } = await seeded();
+    const plan = await repo.getSetting('training_plan');
+    expect(plan).toContain('## Demo week');
+    expect(plan).toContain('- [ ] ');
+  });
+
   it('targets data/demo.sqlite only and refuses when it exists without --reset', () => {
     const cwd = project();
     expect(prepareDemoDb(false, cwd)).toBe(demoDbPath(cwd));
