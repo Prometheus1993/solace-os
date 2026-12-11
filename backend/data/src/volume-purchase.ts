@@ -1,3 +1,4 @@
+import type { SqliteRepository } from './db/sqlite-repository.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { nextVolumeToBuy, parsePriceTable, resolveVolumePrice, type PriceBasis, type PriceTable, type Repository, type Series, type Volume } from '@solace/core';
@@ -77,62 +78,7 @@ export type VolumeBuyResult =
   | { ok: true; volumeId: number; copyId: number; purchaseId: number | null; priceCents: number | null; estimated: boolean }
   | { ok: false; reason: 'not_found' | 'already_owned' };
 
-/**
- * Mark volume N of a series as bought: find-or-create the Volume, flip an unowned Copy to owned (or add
- * one), then create a single Purchase + PurchaseItem and LINK the copy's `purchaseId` (without that link
- * the money is orphaned from the series view). Any failure after the first write undoes what this call
- * created, so a half-recorded buy never lingers.
- */
-export async function recordVolumeBought(repo: Repository, input: VolumeBuyInput): Promise<VolumeBuyResult> {
-  const series = await repo.getSeries(input.seriesId);
-  if (!series) return { ok: false, reason: 'not_found' };
-  const n = input.volumeNumber;
-  const existing = (await repo.listVolumesBySeries(series.id)).find((v) => v.volumeNumber === n);
-  const copies = existing ? await repo.listCopiesByVolume(existing.id) : [];
-  if (copies.some((c) => c.owned)) return { ok: false, reason: 'already_owned' };
-
-  const undo: Array<() => Promise<unknown>> = [];
-  try {
-    let volume = existing;
-    if (!volume) {
-      volume = await repo.addVolume({ seriesId: series.id, volumeNumber: n, title: null, isbn13: null, isbn10: null, publisher: null, releaseDateEn: null, releaseDateJp: null, pageCount: null, coverUrl: null, coverSource: null, format: 'single' });
-      const created = volume;
-      undo.push(() => repo.deleteVolume(created.id)); // cascades any copy added below
-    }
-
-    const unowned = copies[0];
-    let copyId: number;
-    if (unowned) {
-      await repo.updateCopy(unowned.id, { owned: true, acquiredDate: input.date });
-      undo.push(() => repo.updateCopy(unowned.id, { owned: false, acquiredDate: unowned.acquiredDate }));
-      copyId = unowned.id;
-    } else {
-      const copy = await repo.addCopy({ volumeId: volume.id, owned: true, acquiredDate: input.date, condition: null, readStatus: 'unread', readDate: null, rating: null, notes: null, purchaseId: null });
-      if (existing) undo.push(() => repo.deleteCopy(copy.id));
-      copyId = copy.id;
-    }
-
-    const receipt = input.priceCents != null;
-    const res = receipt ? null : priceFor(series, n, volume, input.table);
-    const priceCents = receipt ? input.priceCents! : (res?.cents ?? null);
-    if (priceCents == null) return { ok: true, volumeId: volume.id, copyId, purchaseId: null, priceCents: null, estimated: false };
-
-    const basisLabel = res ? (res.publisherSlug ? `${res.basis}, ${res.publisherSlug}` : res.basis) : '';
-    const purchase = await repo.addPurchase({
-      date: input.date,
-      source: receipt ? 'manual' : 'price_table',
-      totalPrice: priceCents,
-      currency: 'EUR',
-      type: 'single',
-      estimated: !receipt,
-      notes: res ? `price-table: ${basisLabel} (edition ${res.edition})` : null,
-    });
-    undo.push(() => repo.deletePurchase(purchase.id)); // cascades items, SET NULLs the copy link
-    await repo.addPurchaseItems([{ purchaseId: purchase.id, volumeId: volume.id, allocatedPrice: priceCents }]);
-    await repo.updateCopy(copyId, { purchaseId: purchase.id });
-    return { ok: true, volumeId: volume.id, copyId, purchaseId: purchase.id, priceCents, estimated: !receipt };
-  } catch (err) {
-    for (const step of undo.reverse()) await step().catch(() => {});
-    throw err;
-  }
+/** One transaction for Shelf and PDA purchases, including the copy and price allocation. */
+export async function recordVolumeBought(repo: SqliteRepository, input: VolumeBuyInput): Promise<VolumeBuyResult> {
+  return repo.archivePurchases.buyVolume(input);
 }

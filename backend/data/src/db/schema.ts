@@ -835,4 +835,8 @@ export const MIGRATIONS: Migration[] = [
   { version: 20, name: 'athlete_goals', sql: ATHLETE_GOALS },
   { version: 21, name: 'drop_dead_tables', sql: DROP_DEAD_TABLES },
   { version: 22, name: 'app_settings', sql: APP_SETTINGS },
+  { version: 23, name: 'pda_purchase_requests', sql: `CREATE TABLE pda_purchase_requests (
+    request_id TEXT PRIMARY KEY, copy_id INTEGER NOT NULL REFERENCES copies(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL, receipt TEXT NOT NULL
+  );` },
 ];

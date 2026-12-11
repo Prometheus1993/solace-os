@@ -14,7 +14,7 @@ Rules:
 ## [Unreleased]
 
 ### Added
-- A phone-sized Solace PDA with Gym and searchable Manga purchase history.
+- A phone-sized Solace PDA with per-exercise Gym logging, session history, searchable Manga ownership and purchase dialogs for existing and new series.
 - The Mac app can use the shared Tailscale VPS database while serving the built interface locally.
 - Strength log at `/strength.html` with phone-sized controls, local drafts and offline reopening after the first online visit.
 - Private VPS deployment and an encrypted SQLite backup and recovery workflow.

@@ -166,7 +166,7 @@ function seriesInput(over: Partial<SeriesInput> & Pick<SeriesInput, 'canonicalTi
   };
 }
 
-async function seedArchives(repo: Repository, clock: Clock, table: PriceTable): Promise<void> {
+async function seedArchives(repo: SqliteRepository, clock: Clock, table: PriceTable): Promise<void> {
   const today = clock.today();
   const d = (n: number) => addDaysIso(today, n);
 

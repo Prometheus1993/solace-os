@@ -1,0 +1,157 @@
+<div class="device">
+  <header class="masthead">
+    <h1 id="home-title" tabindex="-1">Solace PDA</h1>
+    <button class="link brand" data-screen="home" id="home-link" hidden>← Solace PDA</button>
+  </header>
+
+  <main>
+    <section id="home" aria-labelledby="home-title">
+      <div class="grid">
+        <button class="module" data-screen="gym">
+          <span class="module-icon weights" aria-hidden="true"><i></i><i></i><span></span><i></i><i></i></span>
+          <span><span class="module-title">Gym</span><small>Log a session</small></span>
+        </button>
+        <button class="module" data-screen="manga">
+          <span class="module-icon books" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><span class="module-title">Manga</span><small>Check your shelf</small></span>
+        </button>
+      </div>
+    </section>
+
+    <section id="gym" class="stack" aria-labelledby="gym-title" hidden>
+      <div class="heading">
+        <h1 id="gym-title" tabindex="-1">Gym</h1>
+        <button id="open-history">History</button>
+      </div>
+      <form id="exercise-form" class="panel stack">
+        <div class="compact">
+          <label>Exercise <input id="exercise" required maxlength="100" placeholder="Type an exercise" autocomplete="off"></label>
+          <div class="actions choices" id="recent-exercises" role="group" aria-label="Recent exercises"></div>
+        </div>
+        <div class="grid">
+          <label>Number of sets <input id="sets-input" required type="number" inputmode="numeric" min="1" max="50" step="1" value="3"></label>
+          <label>Reps per set <input id="reps" required type="number" inputmode="numeric" min="1" max="100" step="1"></label>
+        </div>
+        <fieldset class="set-fields">
+          <legend>Weight per set (kg)</legend>
+          <div class="set-inputs" id="set-inputs"></div>
+        </fieldset>
+        <p class="hint">Enter 0 for bodyweight.</p>
+        <label class="check-field"><input type="checkbox" id="vary-reps"> Use different reps per set</label>
+        <div class="actions">
+          <button type="button" id="clear-exercise" hidden>Clear</button>
+          <button class="primary" id="log-exercise">Log exercise</button>
+        </div>
+        <p id="gym-error" class="notice error" role="alert"></p>
+      </form>
+      <section class="compact" aria-labelledby="sets-title">
+        <div class="row"><h2 id="sets-title">Current session</h2><span id="exercise-count" class="meta marker" role="status"></span></div>
+        <p id="no-exercises" class="hint">No exercises logged yet.</p>
+        <ul id="logged-exercises" class="list" aria-label="Exercises in this session" hidden></ul>
+      </section>
+      <div class="gym-save compact">
+        <p id="gym-status" class="notice success" role="status"></p>
+        <button id="save-session" disabled>Save session</button>
+      </div>
+    </section>
+
+    <section id="manga" class="stack" aria-labelledby="manga-title" hidden>
+      <h1 id="manga-title" tabindex="-1">Manga</h1>
+      <p id="collection-loading" class="notice" role="status" hidden>Loading collection…</p>
+      <div id="collection-error" class="panel stack" hidden>
+        <p role="alert">Couldn’t connect to Solace. Check your connection and try again.</p>
+        <button id="collection-retry" class="primary">Retry</button>
+      </div>
+      <div id="collection" class="stack" hidden>
+        <p id="manga-success" class="notice success" role="status" tabindex="-1"></p>
+        <label>Find manga <input id="series-search" type="search" placeholder="Title or author" autocomplete="off"></label>
+        <section class="compact" aria-labelledby="shelf-title">
+          <h2 id="shelf-title">Your shelf</h2>
+          <p id="no-series" class="hint" role="status" hidden>No matches on your shelf.</p>
+          <ul id="series-list" class="list" aria-label="Series on your shelf"></ul>
+        </section>
+        <section id="catalog-results" class="compact" aria-labelledby="editions-title" hidden>
+          <h2 id="editions-title">Catalog editions</h2>
+          <p id="lookup-status" class="hint" role="status"></p>
+          <ul id="editions" class="list" aria-label="Matching editions" hidden></ul>
+        </section>
+        <button id="open-manual">Enter title manually</button>
+      </div>
+    </section>
+
+    <section id="detail" class="stack" aria-labelledby="detail-title" hidden>
+      <div class="actions"><button class="link" data-screen="manga">← Manga</button></div>
+      <div class="compact">
+        <h1 id="detail-title" tabindex="-1"></h1>
+        <p class="hint" id="detail-author"></p>
+      </div>
+      <p id="purchase-success" class="notice success" role="status" tabindex="-1"></p>
+      <section class="compact" aria-labelledby="volumes-title">
+        <div class="row"><h2 id="volumes-title">Volumes</h2><span class="meta owned" id="owned-count"></span></div>
+        <div class="actions choices">
+          <div class="actions choices" aria-label="Volume filters" role="group">
+            <button id="all-volumes" aria-pressed="true">All</button>
+            <button id="missing-volumes" aria-pressed="false">Missing</button>
+          </div>
+          <button id="add-purchase" class="link">+ Other volume</button>
+        </div>
+        <ul id="volumes" class="list" aria-label="Volumes and purchase details"></ul>
+        <p id="no-missing-volumes" class="hint" role="status" hidden>No missing volumes in this list.</p>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="history" class="dialog" aria-labelledby="history-title">
+    <header class="dialog-header row">
+      <h2 id="history-title" tabindex="-1">History</h2>
+      <form method="dialog"><button>Close</button></form>
+    </header>
+    <ul id="sessions" class="stack" aria-label="Saved sessions"></ul>
+  </dialog>
+
+  <dialog id="purchase-dialog" class="dialog" aria-labelledby="purchase-dialog-title">
+    <header class="dialog-header row">
+      <h2 id="purchase-dialog-title" tabindex="-1"></h2>
+      <form method="dialog"><button id="purchase-close">Close</button></form>
+    </header>
+    <section id="manual" class="stack" hidden>
+      <form id="manual-form" class="panel stack">
+        <label>Series title <input id="manual-title-input" required maxlength="150" autocomplete="off"></label>
+        <label>Author (optional) <input id="manual-author" maxlength="100" autocomplete="off"></label>
+        <button class="primary">Continue to purchase</button>
+      </form>
+    </section>
+
+    <section id="purchase" class="stack" hidden>
+      <div class="compact">
+        <h3 id="purchase-series"></h3>
+        <p id="purchase-edition" class="hint"></p>
+      </div>
+      <form id="purchase-form" class="panel stack">
+        <label>Volume number <input id="purchase-volume" type="number" inputmode="numeric" required min="1" step="1"></label>
+        <label>Price paid (€) <input id="purchase-price" inputmode="decimal" placeholder="Optional" autocomplete="off" aria-describedby="price-hint"></label>
+        <p id="price-hint" class="hint"></p>
+        <button class="primary">Review purchase</button>
+        <button type="button" class="link" id="purchase-back" hidden>← Edit series title</button>
+        <p id="purchase-error" class="notice error" role="alert"></p>
+      </form>
+    </section>
+
+    <section id="review" class="stack" hidden>
+      <div class="panel stack">
+        <dl class="review">
+          <dt>Series</dt><dd id="review-series"></dd>
+          <dt id="review-edition-label">Edition</dt><dd id="review-edition"></dd>
+          <dt>Volume</dt><dd id="review-volume"></dd>
+          <dt>Price</dt><dd id="review-price"></dd>
+        </dl>
+        <p class="hint rule" id="review-note"></p>
+      </div>
+      <p id="save-error" class="notice error" role="alert"></p>
+      <p id="save-status" class="notice" role="status"></p>
+      <button id="confirm" class="primary">Confirm purchase</button>
+      <button class="link" id="review-back">← Edit purchase</button>
+    </section>
+  </dialog>
+
+</div>

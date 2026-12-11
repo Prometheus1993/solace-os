@@ -42,6 +42,7 @@ import type {
   WeightPoint,
   WeightPointInput,
 } from '@solace/core';
+import { ArchivePurchases } from './archive-purchase.ts';
 import type { DB } from './connection.ts';
 
 interface AthleteConfigRow {
@@ -422,7 +423,10 @@ const toSet = (r: StrengthSetRow): StrengthSet => ({
  * Maps snake_case rows <-> camelCase domain objects in one place.
  */
 export class SqliteRepository implements Repository {
-  constructor(private readonly db: DB) {}
+  readonly archivePurchases: ArchivePurchases;
+  constructor(private readonly db: DB) {
+    this.archivePurchases = new ArchivePurchases(db);
+  }
 
   async getSetting(key: string): Promise<string | null> {
     const row = this.db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as { value: string } | undefined;
