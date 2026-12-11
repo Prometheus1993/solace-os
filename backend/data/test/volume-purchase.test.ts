@@ -42,9 +42,9 @@ const SERIES: SeriesInput = {
 };
 
 /** A series owning volumes 1..owned (placeholder rows, like POST /api/series). */
-async function seed(r: SqliteRepository, owned: number) {
+async function seed(r: SqliteRepository, owned: number, type: SeriesInput['type'] = 'LN') {
   await r.saveAthleteConfig(DEFAULT_CONFIG); // assembleDashboard needs an athlete config
-  const s = await r.addSeries(SERIES);
+  const s = await r.addSeries({ ...SERIES, type });
   for (let i = 1; i <= owned; i++) {
     const v = await r.addVolume({ seriesId: s.id, volumeNumber: i, title: null, isbn13: null, isbn10: null, publisher: null, releaseDateEn: null, releaseDateJp: null, pageCount: null, coverUrl: null, coverSource: null, format: 'single' });
     await r.addCopy({ volumeId: v.id, owned: true, acquiredDate: null, condition: null, readStatus: 'read', readDate: null, rating: null, notes: null, purchaseId: null });
@@ -55,9 +55,9 @@ async function seed(r: SqliteRepository, owned: number) {
 const dashSeries = async (r: SqliteRepository, id: number) => (await assembleDashboard(r, fixedClock(1_790_000_000, '2026-09-13')))!.series.find((s) => s.id === id)!;
 
 describe('listMangaCollection', () => {
-  it('splits a legacy box between owned copies and labels estimated prices separately', async () => {
+  it('shows ownership and purchase dates without exposing legacy manga prices', async () => {
     const r = repo();
-    const s = await seed(r, 2);
+    const s = await seed(r, 2, 'manga');
     const box = await r.addPurchase({ date: '2026-09-13', source: 'Example shop', totalPrice: 2200, currency: 'EUR', type: 'box', estimated: false, notes: null });
     for (const copy of await r.listCopies()) await r.updateCopy(copy.id, { purchaseId: box.id });
     await recordVolumeBought(r, { seriesId: s.id, volumeNumber: 3, date: '2026-09-14', table: TABLE });
@@ -65,9 +65,9 @@ describe('listMangaCollection', () => {
       series: [{
         title: 'Test Piece',
         copies: [
-          { volumeNumber: 1, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: { amountCents: 1100, estimated: false } },
-          { volumeNumber: 2, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: { amountCents: 1100, estimated: false } },
-          { volumeNumber: 3, shop: null, acquiredDate: '2026-09-14', pricePaid: { amountCents: 999, estimated: true } },
+          { volumeNumber: 1, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: null },
+          { volumeNumber: 2, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: null },
+          { volumeNumber: 3, shop: null, acquiredDate: '2026-09-14', pricePaid: null },
         ],
       }],
     });

@@ -5,8 +5,7 @@ import { nextVolumeToBuy, parsePriceTable, resolveVolumePrice, type PriceBasis, 
 
 /**
  * "Did you buy this?" — the ARCHIVES Next-to-buy tap flow. Confirming marks ONE volume of a series as
- * owned AND records what it cost, in one call, so Σ spent moves the moment a volume is added (before this,
- * a new Volume/Copy never carried a Purchase).
+ * owned. Purchases for books and light novels can also record a price in the same call.
  *
  * The price is either a real receipt (the caller passes `priceCents` → `estimated:false`) or a guess
  * resolved DETERMINISTICALLY from the price table (`resolveVolumePrice`, `source:'price_table'`,
@@ -60,7 +59,7 @@ export async function quoteNextVolume(repo: Repository, seriesId: number, table:
   const copies = (await repo.listCopies()).filter((c) => volumeIds.has(c.volumeId));
   const n = nextVolumeToBuy(series, volumes, copies);
   if (n == null) return { volumeNumber: null, priceCents: null, basis: null, publisherSlug: null };
-  const res = priceFor(series, n, volumes.find((v) => v.volumeNumber === n), table);
+  const res = series.type !== 'manga' ? priceFor(series, n, volumes.find((v) => v.volumeNumber === n), table) : null;
   return { volumeNumber: n, priceCents: res?.cents ?? null, basis: res?.basis ?? null, publisherSlug: res?.publisherSlug ?? null };
 }
 

@@ -1,4 +1,4 @@
-import { listPdaCollection, priceTablePath, readPriceTable } from '@solace/data';
+import { listPdaCollection } from '@solace/data';
 import type { Deps } from '../deps.ts';
 import { BadRequest, json, jsonBody, type Body, type Routes } from '../http.ts';
 import { need, optPosInt, str } from '../validate.ts';
@@ -17,23 +17,21 @@ function inputOf(body: Body) {
     : need(positive('volumeNumber'), 'Enter a whole volume number above zero.');
   return { seriesId, title, author: str(body['author']), publisher: str(body['publisher']),
     coverUrl: str(body['coverUrl']), totalVolumesKnown: positive('totalVolumesKnown'),
-    volumeNumber, priceCents: positive('priceCents') };
+    volumeNumber };
 }
 
 export function pdaRoutes({ repo, clock }: Deps): Routes {
   return {
     '/api/pda-collection': { GET: async ({ res }) => json(res, 200, await listPdaCollection(repo)) },
     '/api/pda-quote': { POST: async ({ req, res }) => {
-      const result = repo.archivePurchases.quote(inputOf(await jsonBody(req)), readPriceTable(priceTablePath()));
+      const result = repo.archivePurchases.quote(inputOf(await jsonBody(req)));
       json(res, 'error' in result ? 400 : 200, result);
     } },
     '/api/pda-purchase': { POST: async ({ req, res }) => {
       const body = await jsonBody(req);
       const id = need(str(body['requestId']), 'Missing purchase request ID.');
       if (!/^[\w-]{1,128}$/.test(id)) throw new BadRequest('Invalid purchase request ID.');
-      // Older cached clients send priceCents explicitly, including null for an estimate.
-      const table = 'priceCents' in body ? readPriceTable(priceTablePath()) : null;
-      const result = repo.archivePurchases.buy(inputOf(body), id, clock.today(), table);
+      const result = repo.archivePurchases.buy(inputOf(body), id, clock.today());
       if ('error' in result) json(res, result.status, { error: result.error });
       else json(res, 200, result);
     } },

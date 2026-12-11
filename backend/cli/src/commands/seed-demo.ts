@@ -7,7 +7,6 @@ import {
   type Clock,
   type CopyPatch,
   type ExamInput,
-  type PriceTable,
   type Repository,
   type SchoolTaskInput,
   type SeriesInput,
@@ -166,22 +165,21 @@ function seriesInput(over: Partial<SeriesInput> & Pick<SeriesInput, 'canonicalTi
   };
 }
 
-async function seedArchives(repo: SqliteRepository, clock: Clock, table: PriceTable): Promise<void> {
+async function seedArchives(repo: SqliteRepository, clock: Clock): Promise<void> {
   const today = clock.today();
   const d = (n: number) => addDaysIso(today, n);
 
-  // Manga: volumes 1..n bought through the same path as POST /api/buy-volume. A `receipt` price is a real receipt
-  // (estimated:false); omitted -> price-table estimate. `states[i]` is volume i+1's read state.
+  // Manga tracks ownership and reading progress.
   const manga = [
-    { title: 'Starlit Courier', author: 'A. Example', publisher: 'Example Press', total: 8, receipt: [1099, 1099, 1149, 1149], states: ['read', 'read', 'read', 'reading'] },
-    { title: 'Hollow Lantern', author: 'B. Sample', publisher: 'Sample House', total: 5, receipt: [], states: ['read', 'read', 'unread', 'unread', 'unread'] },
-    { title: 'Paper Moon Tactics', author: 'C. Placeholder', publisher: 'Demo Books', total: 12, receipt: [1699, 1699], states: ['reading', 'unread'] },
+    { title: 'Starlit Courier', author: 'A. Example', publisher: 'Example Press', total: 8, states: ['read', 'read', 'read', 'reading'] },
+    { title: 'Hollow Lantern', author: 'B. Sample', publisher: 'Sample House', total: 5, states: ['read', 'read', 'unread', 'unread', 'unread'] },
+    { title: 'Paper Moon Tactics', author: 'C. Placeholder', publisher: 'Demo Books', total: 12, states: ['reading', 'unread'] },
   ] as const;
   for (const [si, m] of manga.entries()) {
     const series = await repo.addSeries(seriesInput({ canonicalTitle: m.title, type: 'manga', author: m.author, englishPublisher: m.publisher, totalVolumesKnown: m.total, publicationStatus: m.total > 8 ? 'ongoing' : 'completed', readingDirection: 'rtl', genres: ['Adventure'] }));
     for (const [i, state] of m.states.entries()) {
       const date = d(-(150 - si * 30 - i * 12));
-      const bought = await recordVolumeBought(repo, { seriesId: series.id, volumeNumber: i + 1, date, priceCents: m.receipt[i] ?? null, table });
+      const bought = await recordVolumeBought(repo, { seriesId: series.id, volumeNumber: i + 1, date, table: null });
       if (!bought.ok) throw new Error(`demo seed: could not buy ${m.title} #${i + 1} (${bought.reason})`);
       await repo.updateCopy(bought.copyId, readPatch(state, addDaysIso(date, 6)));
     }
@@ -209,10 +207,10 @@ const readPatch = (state: string, readDate: string): CopyPatch =>
   state === 'read' ? { readStatus: 'read', readDate } : { readStatus: state === 'reading' ? 'reading' : 'unread', readDate: null };
 
 /** Fill an empty, migrated DB with the full demo dataset and recompute the stat tracks. `clock.today()` anchors every date. */
-export async function seedDemo(repo: SqliteRepository, clock: Clock, table: PriceTable): Promise<void> {
+export async function seedDemo(repo: SqliteRepository, clock: Clock): Promise<void> {
   await seedTraining(repo, clock);
   await repo.setSetting('training_plan', DEMO_PLAN, `${clock.today()}T00:00:00.000Z`);
   await seedSchool(repo, clock);
-  await seedArchives(repo, clock, table);
+  await seedArchives(repo, clock);
   await recomputeStats(repo, clock);
 }

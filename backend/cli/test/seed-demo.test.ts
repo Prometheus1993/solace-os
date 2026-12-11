@@ -2,19 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fixedClock, parsePriceTable } from '@solace/core';
+import { fixedClock } from '@solace/core';
 import { assembleDashboard, demoDbPath, migrate, openDatabase, SqliteRepository } from '@solace/data';
 import { prepareDemoDb, seedDemo } from '../src/commands/seed-demo.ts';
 
-const TABLE = parsePriceTable({
-  version: 1,
-  defaultCents: 999,
-  oneShotCents: 1399,
-  publisherStandard: { 'example press': 1099, 'sample house': 1499, 'demo books': 1699 },
-  publisherEdition: {},
-  seriesOverrides: {},
-  seriesVolumeOverrides: {},
-});
+
 const TODAY = '2026-11-11';
 const clock = fixedClock(Date.parse(`${TODAY}T12:00:00Z`) / 1000, TODAY);
 
@@ -27,7 +19,7 @@ async function seeded() {
   const db = openDatabase(':memory:');
   migrate(db);
   const repo = new SqliteRepository(db);
-  await seedDemo(repo, clock, TABLE);
+  await seedDemo(repo, clock);
   return { db, repo };
 }
 

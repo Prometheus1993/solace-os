@@ -5,11 +5,11 @@ describe('migrator', () => {
   it('applies the migrations once and is idempotent on re-run', () => {
     const db = openDatabase(':memory:');
 
-    expect(migrate(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+    expect(migrate(db).applied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
     expect(migrate(db).applied).toEqual([]); // no-op second time
 
     const version = db.prepare('SELECT MAX(version) AS v FROM schema_migrations').get() as { v: number };
-    expect(version.v).toBe(23);
+    expect(version.v).toBe(24);
 
     const tables = (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as { name: string }[]

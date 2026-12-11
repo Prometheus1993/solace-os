@@ -541,7 +541,7 @@ export function buildDashboard(input: DashboardInput): DashboardDTO {
           readStatus: copy?.readStatus ?? 'unread',
           readDate: copy?.readDate ?? null,
           rating: copy?.rating ?? null,
-          pricePaid: copy ? volumePricePaid(v.id, seriesCopies, purchases, purchaseItems) : null,
+          pricePaid: s.type !== 'manga' && copy ? volumePricePaid(v.id, seriesCopies, purchases, purchaseItems) : null,
         };
       });
       const pricedVolumes = volumesView.filter((v) => v.pricePaid != null);

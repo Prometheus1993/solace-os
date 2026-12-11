@@ -35,19 +35,6 @@ export function toBuyTile(list: readonly SeriesItem[], volumesToBuy: number): { 
   return { seriesCount, volumeCount: volumesToBuy, danger: seriesCount > 0 };
 }
 
-/**
- * Parse a typed euro amount ("10,99", "10.99", "€ 11") into positive INTEGER cents, else null. Money is
- * integer cents everywhere, so the float only lives for this one rounding step.
- */
-export function parseEurToCents(input: string): number | null {
-  const t = input.replace(/€/g, '').trim().replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  const cents = Math.round(Number(t) * 100);
-  return cents > 0 ? cents : null;
-}
-
-/** Cents → the editable input text ("10,99") — the inverse of {@link parseEurToCents}. */
-export const centsToEurInput = (cents: number): string => (cents / 100).toFixed(2).replace('.', ',');
 
 /**
  * The Σ-spent tile subtitle. Three-way, so "incl. €X est." never repeats the headline: when EVERY

@@ -1,4 +1,4 @@
-import { resolveVolumePrice, type PriceTable, type VolumeFormat } from '@solace/core';
+import { resolveVolumePrice, type VolumeFormat } from '@solace/core';
 import type { DB } from './connection.ts';
 import type { VolumeBuyInput, VolumeBuyResult } from '../volume-purchase.ts';
 
@@ -10,10 +10,9 @@ export interface PdaPurchaseInput {
   coverUrl: string | null;
   totalVolumesKnown: number | null;
   volumeNumber: number | null;
-  priceCents: number | null;
 }
 
-type SeriesRef = { id: number; canonicalTitle: string; publisher: string | null; totalVolumesKnown: number | null };
+type SeriesRef = { id: number; type: 'manga' | 'book' | 'LN'; canonicalTitle: string; publisher: string | null; totalVolumesKnown: number | null };
 type VolumeRef = { id: number; publisher: string | null; format: VolumeFormat };
 type Receipt = { seriesId: number; priceCents: number | null; estimated: boolean; date: string };
 
@@ -21,7 +20,7 @@ export class ArchivePurchases {
   constructor(private readonly db: DB) {}
 
   private series(id: number, mangaOnly: boolean) {
-    return this.db.prepare(`SELECT id, canonical_title AS canonicalTitle, english_publisher AS publisher,
+    return this.db.prepare(`SELECT id, type, canonical_title AS canonicalTitle, english_publisher AS publisher,
       total_volumes_known AS totalVolumesKnown FROM series WHERE id = ? AND (? = 0 OR type = 'manga')`)
       .get(id, Number(mangaOnly)) as SeriesRef | undefined;
   }
@@ -49,19 +48,13 @@ export class ArchivePurchases {
       .get(volume.id) as { id: number; owned: number } | undefined;
   }
 
-  private estimate(series: Pick<SeriesRef, 'canonicalTitle' | 'totalVolumesKnown' | 'publisher'>, number: number | null, volume: VolumeRef | undefined, table: PriceTable | null) {
-    return table && resolveVolumePrice({ canonicalTitle: series.canonicalTitle, totalVolumesKnown: series.totalVolumesKnown,
-      publisher: volume?.publisher ?? series.publisher, volumeNumber: number, format: volume?.format ?? 'single' }, table);
-  }
-
-  quote(input: PdaPurchaseInput, table: PriceTable | null) {
+  quote(input: PdaPurchaseInput) {
     const series = this.match(input);
     if (series === 'ambiguous') return { error: 'Select the edition on your shelf.' } as const;
     if (!series && input.seriesId !== null) return { error: 'Series not found.' } as const;
     const volume = series && this.volume(series.id, input.volumeNumber);
     if (input.volumeNumber === null && !volume) return { error: 'One-shot volume not found.' } as const;
-    const price = this.estimate(series ?? { canonicalTitle: input.title!, publisher: input.publisher, totalVolumesKnown: input.totalVolumesKnown }, input.volumeNumber, volume, table);
-    return { priceCents: input.priceCents ?? price?.cents ?? null, owned: !!this.copy(volume)?.owned };
+    return { priceCents: null, owned: !!this.copy(volume)?.owned };
   }
 
   private record(series: SeriesRef, input: Omit<VolumeBuyInput, 'volumeNumber'> & { volumeNumber: number | null }): VolumeBuyResult {
@@ -72,8 +65,14 @@ export class ArchivePurchases {
     const now = Math.floor(Date.now() / 1000);
     const volumeId = volume?.id ?? Number(this.db.prepare(
       'INSERT INTO volumes(series_id, volume_number, created_at) VALUES (?, ?, ?)').run(series.id, input.volumeNumber, now).lastInsertRowid);
-    const quote = input.priceCents == null ? this.estimate(series, input.volumeNumber, volume, input.table) : null;
-    const priceCents = input.priceCents ?? quote?.cents ?? null;
+    const pricingEnabled = series.type !== 'manga';
+    const quote = pricingEnabled && input.priceCents == null && input.table
+      ? resolveVolumePrice({
+          canonicalTitle: series.canonicalTitle, totalVolumesKnown: series.totalVolumesKnown,
+          publisher: volume?.publisher ?? series.publisher, volumeNumber: input.volumeNumber, format: volume?.format ?? 'single',
+        }, input.table)
+      : null;
+    const priceCents = pricingEnabled ? input.priceCents ?? quote?.cents ?? null : null;
     const estimated = quote !== null;
     let purchaseId = null;
     if (priceCents !== null) {
@@ -96,7 +95,7 @@ export class ArchivePurchases {
     }).immediate();
   }
 
-  buy(input: PdaPurchaseInput, requestId: string, date: string, table: PriceTable | null) {
+  buy(input: PdaPurchaseInput, requestId: string, date: string) {
     return this.db.transaction((): Receipt | { error: string; status: number } => {
       const fingerprint = JSON.stringify(input);
       const replay = this.db.prepare('SELECT fingerprint, receipt FROM pda_purchase_requests WHERE request_id = ?')
@@ -112,7 +111,7 @@ export class ArchivePurchases {
           .run(input.title, input.author, input.publisher, input.totalVolumesKnown, input.coverUrl, Math.floor(Date.now() / 1000));
         series = this.series(Number(created.lastInsertRowid), true)!;
       }
-      const result = this.record(series, { seriesId: series.id, volumeNumber: input.volumeNumber, date, table, priceCents: input.priceCents });
+      const result = this.record(series, { seriesId: series.id, volumeNumber: input.volumeNumber, date, table: null });
       if (!result.ok) return result.reason === 'not_found'
         ? { status: 404, error: 'One-shot volume not found.' }
         : { status: 409, error: 'This volume is already owned.' };

@@ -809,6 +809,76 @@ CREATE TABLE app_settings (
 );
 `;
 
+// Keep purchase dates and links. Materialize the non-manga share of mixed purchases
+// before clearing manga allocations, using the existing box split as the fallback.
+const REMOVE_MANGA_PRICES = `
+CREATE TEMP TABLE priced_manga_links AS
+SELECT purchase_id, volume_id FROM purchase_items
+UNION
+SELECT purchase_id, volume_id FROM copies WHERE purchase_id IS NOT NULL;
+
+CREATE TEMP TABLE manga_purchase_ids AS
+SELECT DISTINCT pl.purchase_id
+FROM priced_manga_links pl JOIN volumes v ON v.id = pl.volume_id
+JOIN series s ON s.id = v.series_id WHERE s.type = 'manga';
+
+CREATE TEMP TABLE remaining_purchase_prices AS
+SELECT pl.purchase_id, pl.volume_id,
+  COALESCE(
+    (SELECT i.allocated_price FROM purchase_items i
+     WHERE i.purchase_id = pl.purchase_id AND i.volume_id = pl.volume_id ORDER BY i.id LIMIT 1),
+    CAST(ROUND(1.0 * p.total_price / COALESCE(
+      NULLIF((SELECT COUNT(*) FROM purchase_items i WHERE i.purchase_id = p.id), 0),
+      NULLIF((SELECT COUNT(*) FROM copies c WHERE c.purchase_id = p.id), 0),
+      1
+    )) AS INTEGER)
+  ) AS cents
+FROM priced_manga_links pl
+JOIN manga_purchase_ids affected ON affected.purchase_id = pl.purchase_id
+JOIN purchases p ON p.id = pl.purchase_id
+JOIN volumes v ON v.id = pl.volume_id
+JOIN series s ON s.id = v.series_id
+WHERE s.type <> 'manga';
+
+UPDATE purchase_items SET allocated_price = (
+  SELECT b.cents FROM remaining_purchase_prices b
+  WHERE b.purchase_id = purchase_items.purchase_id AND b.volume_id = purchase_items.volume_id
+)
+WHERE allocated_price IS NULL AND (purchase_id, volume_id) IN (
+  SELECT purchase_id, volume_id FROM remaining_purchase_prices
+);
+
+INSERT INTO purchase_items (purchase_id, volume_id, allocated_price)
+SELECT b.purchase_id, b.volume_id, b.cents FROM remaining_purchase_prices b
+WHERE b.cents IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM purchase_items i WHERE i.purchase_id = b.purchase_id AND i.volume_id = b.volume_id
+);
+
+UPDATE purchases SET total_price = (
+  SELECT SUM(b.cents) FROM remaining_purchase_prices b WHERE b.purchase_id = purchases.id
+)
+WHERE id IN (SELECT purchase_id FROM manga_purchase_ids);
+
+UPDATE purchases SET
+  estimated = 0,
+  source = CASE WHEN source = 'price_table' THEN NULL ELSE source END,
+  notes = CASE WHEN source = 'price_table' AND notes LIKE 'price-table:%' THEN NULL ELSE notes END
+WHERE id IN (SELECT purchase_id FROM manga_purchase_ids)
+AND id NOT IN (SELECT purchase_id FROM remaining_purchase_prices);
+
+UPDATE purchase_items SET allocated_price = NULL WHERE volume_id IN (
+  SELECT v.id FROM volumes v JOIN series s ON s.id = v.series_id WHERE s.type = 'manga'
+);
+
+UPDATE pda_purchase_requests SET
+  fingerprint = json_remove(fingerprint, '$.priceCents'),
+  receipt = json_set(receipt, '$.priceCents', NULL, '$.estimated', json('false'));
+
+DROP TABLE remaining_purchase_prices;
+DROP TABLE manga_purchase_ids;
+DROP TABLE priced_manga_links;
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'initial_schema', sql: INITIAL },
   { version: 2, name: 'training_plans', sql: TRAINING_PLANS },
@@ -839,4 +909,5 @@ export const MIGRATIONS: Migration[] = [
     request_id TEXT PRIMARY KEY, copy_id INTEGER NOT NULL REFERENCES copies(id) ON DELETE CASCADE,
     fingerprint TEXT NOT NULL, receipt TEXT NOT NULL
   );` },
+  { version: 24, name: 'remove_manga_prices', sql: REMOVE_MANGA_PRICES },
 ];

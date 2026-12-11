@@ -1,5 +1,4 @@
-import { resolve } from 'node:path';
-import { LegacyDbError, readPriceTable } from '@solace/data';
+import { LegacyDbError } from '@solace/data';
 import { openContext } from './context.ts';
 import { systemClock } from './clock.ts';
 import { seed } from './commands/seed.ts';
@@ -30,12 +29,10 @@ Commands:
 
 /** `seed --demo`: data/demo.sqlite only, whatever SOLACE_DB says; refuses to touch an existing demo DB without --reset. */
 async function seedDemoCommand(reset: boolean): Promise<number> {
-  const table = readPriceTable(resolve(process.cwd(), 'config', 'price-table.example.json'));
-  if (!table) throw new Error('config/price-table.example.json is missing or malformed.');
   const path = prepareDemoDb(reset);
   const ctx = openContext(path);
   try {
-    await seedDemo(ctx.repo, systemClock(), table);
+    await seedDemo(ctx.repo, systemClock());
     console.log(`Demo data written to ${path}. Start it with: npm run demo`);
     return 0;
   } finally {

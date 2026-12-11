@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centsToEurInput, nextToBuyList, parseEurToCents, spendSubtitle, toBuyTile } from './series-summary.ts';
+import { nextToBuyList, spendSubtitle, toBuyTile } from './series-summary.ts';
 import type { SeriesItem } from './series-filters.ts';
 
 const s = (over: Partial<SeriesItem>): SeriesItem =>
@@ -88,24 +88,5 @@ describe('spendSubtitle — three-way, never repeats the headline', () => {
 
   it('falls back to "across purchases" when there is no estimate', () => {
     expect(spendSubtitle(10000, 0)).toBe('across purchases');
-  });
-});
-
-describe('parseEurToCents / centsToEurInput — the buy-confirm price field', () => {
-  it('accepts comma or dot decimals and a € sign, returning integer cents', () => {
-    expect(parseEurToCents('10,99')).toBe(1099);
-    expect(parseEurToCents('10.99')).toBe(1099);
-    expect(parseEurToCents('€ 11')).toBe(1100);
-    expect(parseEurToCents('8,5')).toBe(850);
-    expect(parseEurToCents('0,29')).toBe(29); // no float drift (0.29 * 100 = 28.999…)
-  });
-
-  it('rejects empty, zero, negative, and garbage input', () => {
-    for (const bad of ['', '0', '0,00', '-5', 'abc', '10,999', '1.2.3']) expect(parseEurToCents(bad)).toBeNull();
-  });
-
-  it('round-trips through the input formatter', () => {
-    expect(centsToEurInput(1099)).toBe('10,99');
-    expect(parseEurToCents(centsToEurInput(1250))).toBe(1250);
   });
 });
