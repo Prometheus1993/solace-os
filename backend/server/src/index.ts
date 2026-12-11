@@ -11,7 +11,7 @@ import { schoolTaskRoutes } from './routes/school-tasks.ts';
 import { strengthRoutes } from './routes/strength.ts';
 import { trainingRoutes } from './routes/training.ts';
 import { createSyncRunner, demoSyncDisabled } from './sync-runner.ts';
-import { allowedWebRequest, serveWeb } from './web.ts';
+import { allowedWebRequest, indexWebFiles, serveWeb } from './web.ts';
 
 // The server is a READ-ONLY DTO + Garmin sync + narrow manual-entry write endpoints. This file only boots it:
 // env, DB, CORS, and the route table. The routes live in ./routes/, one file per area; ./http.ts is the
@@ -75,10 +75,11 @@ const sync = createSyncRunner({ repo, clock, weather, serialize, doSync: demo ? 
 const deps: Deps = { repo, clock, weather, sky, serialize, sync };
 const routes = mergeRoutes(trainingRoutes(deps), examRoutes(deps), schoolTaskRoutes(deps), archivesRoutes(deps), strengthRoutes(deps));
 
+const webFiles = webRoot ? indexWebFiles(webRoot) : undefined;
 const exposed = webRoot !== undefined || !isLoopbackBind(HOST);
 const ALLOWED_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const server = createServer((req, res) => {
-  if (webRoot) {
+  if (webFiles) {
     if (!allowedWebRequest(req, privateOrigin)) {
       res.writeHead(403).end();
       return;
@@ -90,7 +91,7 @@ const server = createServer((req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       dispatch(routes, req, res, { exposed });
     } else if (req.method === 'GET' || req.method === 'HEAD') {
-      void serveWeb(webRoot, req, res).catch(() => res.destroy());
+      void serveWeb(webFiles, req, res).catch(() => res.destroy());
     } else {
       res.writeHead(405, { Allow: 'GET, HEAD' }).end();
     }
