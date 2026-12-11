@@ -5,6 +5,7 @@ import type { Clock, UnixSeconds } from '@solace/core';
 import { createSkySource, LegacyDbError, isDemoEnv, migrate, openDatabase, OpenMeteoClient, resolveDbPath, skyLocation, SqliteRepository } from '@solace/data';
 import { createSerializer, type Deps } from './deps.ts';
 import { dispatch, isLoopbackBind, mergeRoutes } from './http.ts';
+import { pdaRoutes } from './routes/pda.ts';
 import { archivesRoutes } from './routes/archives.ts';
 import { examRoutes } from './routes/exams.ts';
 import { schoolTaskRoutes } from './routes/school-tasks.ts';
@@ -73,7 +74,7 @@ const sky = location ? createSkySource(() => weather.getSky(location.lat, locati
 const serialize = createSerializer();
 const sync = createSyncRunner({ repo, clock, weather, serialize, doSync: demo ? demoSyncDisabled : undefined });
 const deps: Deps = { repo, clock, weather, sky, serialize, sync };
-const routes = mergeRoutes(trainingRoutes(deps), examRoutes(deps), schoolTaskRoutes(deps), archivesRoutes(deps), strengthRoutes(deps));
+const routes = mergeRoutes(pdaRoutes(deps), trainingRoutes(deps), examRoutes(deps), schoolTaskRoutes(deps), archivesRoutes(deps), strengthRoutes(deps));
 
 const webFiles = webRoot ? indexWebFiles(webRoot) : undefined;
 const exposed = webRoot !== undefined || !isLoopbackBind(HOST);

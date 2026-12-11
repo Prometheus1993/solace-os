@@ -16,7 +16,7 @@ describe('migration v22 app_settings (#43)', () => {
     const names = () => (db.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").all() as { name: string; sql: string }[]);
     const before = names();
     expect(before.map((t) => t.name)).not.toContain('app_settings');
-    migrate(db);
+    migrate(db, MIGRATIONS.filter((m) => m.version <= 22));
     const after = names();
     expect(after.map((t) => t.name)).toEqual([...before.map((t) => t.name), 'app_settings'].sort());
     for (const t of before) expect(after.find((a) => a.name === t.name)?.sql).toBe(t.sql);
