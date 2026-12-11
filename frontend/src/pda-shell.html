@@ -129,8 +129,6 @@
       </div>
       <form id="purchase-form" class="panel stack">
         <label>Volume number <input id="purchase-volume" type="number" inputmode="numeric" required min="1" step="1"></label>
-        <label>Price paid (€) <input id="purchase-price" inputmode="decimal" placeholder="Optional" autocomplete="off" aria-describedby="price-hint"></label>
-        <p id="price-hint" class="hint"></p>
         <button class="primary">Review purchase</button>
         <button type="button" class="link" id="purchase-back" hidden>← Edit series title</button>
         <p id="purchase-error" class="notice error" role="alert"></p>
@@ -143,7 +141,6 @@
           <dt>Series</dt><dd id="review-series"></dd>
           <dt id="review-edition-label">Edition</dt><dd id="review-edition"></dd>
           <dt>Volume</dt><dd id="review-volume"></dd>
-          <dt>Price</dt><dd id="review-price"></dd>
         </dl>
         <p class="hint rule" id="review-note"></p>
       </div>

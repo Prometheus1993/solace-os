@@ -21,6 +21,9 @@ Rules:
 - BODY (#58): a PLAN tab (`#body/plan`) with one editable text note for your current training schedule, saved in the app settings (`GET`/`PUT /api/settings/training-plan`, up to 20000 characters). Plain text, no import.
 - BODY (#60): the PLAN note now renders as markdown (headings, lists, bold, tables, display-only task-list checkboxes; raw HTML stays off, only http(s) links are clickable). The demo seed includes a short fake plan.
 
+### Changed
+- The PDA Manga view records ownership and purchase dates without showing prices or estimating them for new purchases.
+
 ### Fixed
 - BODY (#60): a long PLAN note now scrolls inside its own card instead of being cut off; the title and the Edit button stay visible, and the edit box fills the card.
 - Desk layout (#51): the "Layout saved on this device." and "Layout changes cancelled." messages now disappear after about 4 seconds; the storage-failure message stays until you edit again.

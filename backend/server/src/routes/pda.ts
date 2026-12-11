@@ -31,7 +31,9 @@ export function pdaRoutes({ repo, clock }: Deps): Routes {
       const body = await jsonBody(req);
       const id = need(str(body['requestId']), 'Missing purchase request ID.');
       if (!/^[\w-]{1,128}$/.test(id)) throw new BadRequest('Invalid purchase request ID.');
-      const result = repo.archivePurchases.buy(inputOf(body), id, clock.today(), readPriceTable(priceTablePath()));
+      // Older cached clients send priceCents explicitly, including null for an estimate.
+      const table = 'priceCents' in body ? readPriceTable(priceTablePath()) : null;
+      const result = repo.archivePurchases.buy(inputOf(body), id, clock.today(), table);
       if ('error' in result) json(res, result.status, { error: result.error });
       else json(res, 200, result);
     } },

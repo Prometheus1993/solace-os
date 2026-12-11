@@ -41,7 +41,7 @@ small, .hint { color: var(--color-text-2); font-size: .875rem; overflow-wrap: an
 .list > li + li { border-top: 1px solid var(--color-hairline); }
 .list > li > .row { padding: 12px; }
 .list > li > button.row { padding: 10px 12px; }
-.list strong, .list small, .price { display: block; }
+.list strong, .list small { display: block; }
 .list-action { flex: none; white-space: nowrap; }
 .volume { min-height: 52px; }
 .amount { text-align: right; white-space: nowrap; }
@@ -125,7 +125,6 @@ button.list-button { width: 100%; text-align: left; background: transparent; bor
 .notice:empty { display: none; }
 .notice.error { border-color: var(--color-danger); color: var(--color-danger); }
 .success { border-color: var(--color-ok); color: var(--color-ok); }
-.warn { color: var(--color-warn); }
 .review { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; }
 .review dt { color: var(--color-text-2); }
 .review dd { margin: 0; overflow-wrap: anywhere; }
