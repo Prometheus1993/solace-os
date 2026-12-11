@@ -1,21 +1,30 @@
-# docker compose up   -> http://localhost:5174 (demo data). Only Vite is published, on 127.0.0.1;
-# the API stays inside the container.
+# One built application and API, published on localhost for Tailscale Serve.
 services:
   solace:
     build: .
     init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5174/strength.html').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 30s
     ports:
       - "127.0.0.1:${SOLACE_PORT:-5174}:5174"
     environment:
-      # 1 = demo data (default), 0 = your own database in the same volume
       SOLACE_DEMO: ${SOLACE_DEMO:-1}
+      SOLACE_PRIVATE_ORIGIN: "${SOLACE_PRIVATE_ORIGIN:-}"
+      SOLACE_SKY: "${SOLACE_SKY:-1}"
+      TZ: "${TZ:-Europe/Brussels}"
     volumes:
-      # holds solace.sqlite / demo.sqlite plus their -wal and -shm files
       - solace-data:/app/data
-      # optional personal price table:
+      - solace-exports:/app/source-exports
+      # Optional price table:
       # - ./source-exports/price-table.json:/app/source-exports/price-table.json:ro
-      # optional Garmin sync (SOLACE_DEMO=0 only); read-write because the token is refreshed:
+      # Optional Garmin token store (read-write for token renewal):
       # - ~/.garminconnect:/root/.garminconnect
 
 volumes:
   solace-data:
+  solace-exports:

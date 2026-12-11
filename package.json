@@ -22,7 +22,7 @@
     "web": "npm run dev -w web",
     "start": "bash start.sh",
     "desktop": "npm start -w @solace/desktop",
-    "desktop:build": "npm run package -w @solace/desktop",
+    "desktop:build": "npm run build -w web && npm run package -w @solace/desktop",
     "demo": "bash demo.sh"
   },
   "devDependencies": {

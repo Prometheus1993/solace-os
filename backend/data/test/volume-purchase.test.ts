@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, fixedClock, parsePriceTable, type SeriesInput } from '@solace/core';
-import { assembleDashboard, migrate, openDatabase, quoteNextVolume, readPriceTable, recordVolumeBought, SqliteRepository } from '../src/index.ts';
+import { assembleDashboard, listMangaCollection, migrate, openDatabase, quoteNextVolume, readPriceTable, recordVolumeBought, SqliteRepository } from '../src/index.ts';
 
 const TABLE = parsePriceTable({
   version: 1,
@@ -53,6 +53,26 @@ async function seed(r: SqliteRepository, owned: number) {
 }
 
 const dashSeries = async (r: SqliteRepository, id: number) => (await assembleDashboard(r, fixedClock(1_790_000_000, '2026-09-13')))!.series.find((s) => s.id === id)!;
+
+describe('listMangaCollection', () => {
+  it('splits a legacy box between owned copies and labels estimated prices separately', async () => {
+    const r = repo();
+    const s = await seed(r, 2);
+    const box = await r.addPurchase({ date: '2026-09-13', source: 'Example shop', totalPrice: 2200, currency: 'EUR', type: 'box', estimated: false, notes: null });
+    for (const copy of await r.listCopies()) await r.updateCopy(copy.id, { purchaseId: box.id });
+    await recordVolumeBought(r, { seriesId: s.id, volumeNumber: 3, date: '2026-09-14', table: TABLE });
+    expect(await listMangaCollection(r)).toMatchObject({
+      series: [{
+        title: 'Test Piece',
+        copies: [
+          { volumeNumber: 1, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: { amountCents: 1100, estimated: false } },
+          { volumeNumber: 2, shop: 'Example shop', acquiredDate: '2026-09-13', pricePaid: { amountCents: 1100, estimated: false } },
+          { volumeNumber: 3, shop: null, acquiredDate: '2026-09-14', pricePaid: { amountCents: 999, estimated: true } },
+        ],
+      }],
+    });
+  });
+});
 
 describe('recordVolumeBought — the Next-to-buy "Bought vol N?" confirm', () => {
   it('quotes the next volume from the price table', async () => {

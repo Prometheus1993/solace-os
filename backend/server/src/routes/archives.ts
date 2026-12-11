@@ -4,6 +4,7 @@ import {
   enrichEnglishEditions,
   GOOGLE_BOOKS_KEY_PATTERN,
   GOOGLE_BOOKS_KEY_SETTING,
+  listMangaCollection,
   mergeTitleAndAuthorHits,
   priceTablePath,
   quoteNextVolume,
@@ -44,6 +45,10 @@ export function archivesRoutes({ repo, clock, fetch: fetchImpl = fetch }: Deps):
   };
 
   return {
+    '/api/manga-collection': {
+      GET: async ({ res }) => json(res, 200, await listMangaCollection(repo)),
+    },
+
     // Metadata lookup for the add-a-series form: a LIST of candidates (covers + native/romaji titles) so the UI
     // shows a cover picker. No DB write — pure prefill.
     '/api/manga-lookup': {

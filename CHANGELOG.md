@@ -14,6 +14,10 @@ Rules:
 ## [Unreleased]
 
 ### Added
+- A phone-sized Solace PDA with Gym and searchable Manga purchase history.
+- The Mac app can use the shared Tailscale VPS database while serving the built interface locally.
+- Strength log at `/strength.html` with phone-sized controls, local drafts and offline reopening after the first online visit.
+- Private VPS deployment and an encrypted SQLite backup and recovery workflow.
 - BODY (#58): a PLAN tab (`#body/plan`) with one editable text note for your current training schedule, saved in the app settings (`GET`/`PUT /api/settings/training-plan`, up to 20000 characters). Plain text, no import.
 - BODY (#60): the PLAN note now renders as markdown (headings, lists, bold, tables, display-only task-list checkboxes; raw HTML stays off, only http(s) links are clickable). The demo seed includes a short fake plan.
 

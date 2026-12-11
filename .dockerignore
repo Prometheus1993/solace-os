@@ -8,6 +8,7 @@ source-exports
 .github
 docs
 assets
+frontend/src/assets/private/_retired
 **/*.md
 **/.DS_Store
 .claude
@@ -15,3 +16,5 @@ assets
 desktop/*
 !desktop/package.json
 **/*.sqlite*
+**/dist
+compose.override.yaml

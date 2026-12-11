@@ -76,3 +76,4 @@ export {
   type GarminJsonIngestSummary,
   type WeatherBackfillSummary,
 } from './ingest-pipeline.ts';
+export * from './manga-collection.ts';
