@@ -1,7 +1,7 @@
 import { listPdaCollection } from '@solace/data';
 import type { Deps } from '../deps.ts';
 import { BadRequest, json, jsonBody, type Body, type Routes } from '../http.ts';
-import { need, optPosInt, str } from '../validate.ts';
+import { need, num, optPosInt, str } from '../validate.ts';
 
 function inputOf(body: Body) {
   const positive = (key: string) => {
@@ -14,7 +14,8 @@ function inputOf(body: Body) {
   if (seriesId === null && !title) throw new BadRequest('Enter a series title.');
   const volumeNumber = body['volumeNumber'] === null && seriesId !== null
     ? null
-    : need(positive('volumeNumber'), 'Enter a whole volume number above zero.');
+    : need(num(body['volumeNumber']), 'Enter a volume number.');
+  if (volumeNumber !== null && Math.abs(volumeNumber) > Number.MAX_SAFE_INTEGER) throw new BadRequest('Invalid volume number.');
   return { seriesId, title, author: str(body['author']), publisher: str(body['publisher']),
     coverUrl: str(body['coverUrl']), totalVolumesKnown: positive('totalVolumesKnown'),
     volumeNumber };

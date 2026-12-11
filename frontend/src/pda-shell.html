@@ -81,23 +81,7 @@
 
     <section id="detail" class="stack" aria-labelledby="detail-title" hidden>
       <div class="actions"><button class="link" data-screen="manga">← Manga</button></div>
-      <div class="compact">
-        <h1 id="detail-title" tabindex="-1"></h1>
-        <p class="hint" id="detail-author"></p>
-      </div>
-      <p id="purchase-success" class="notice success" role="status" tabindex="-1"></p>
-      <section class="compact" aria-labelledby="volumes-title">
-        <div class="row"><h2 id="volumes-title">Volumes</h2><span class="meta owned" id="owned-count"></span></div>
-        <div class="actions choices">
-          <div class="actions choices" aria-label="Volume filters" role="group">
-            <button id="all-volumes" aria-pressed="true">All</button>
-            <button id="missing-volumes" aria-pressed="false">Missing</button>
-          </div>
-          <button id="add-purchase" class="link">+ Other volume</button>
-        </div>
-        <ul id="volumes" class="list" aria-label="Volumes and purchase details"></ul>
-        <p id="no-missing-volumes" class="hint" role="status" hidden>No missing volumes in this list.</p>
-      </section>
+      <div id="manga-detail"></div>
     </section>
   </main>
 

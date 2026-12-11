@@ -42,7 +42,8 @@ and `#archives` links still work:
   - **VITALS**: HRV, sleep, resting heart rate, Body Battery and weight, plus your goals (goal weight, body fat %, pace, weekly km).
 - **STUDY**: exams (Belgian /20 scale, resits, deliberation) and school tasks.
 - **SHELF**: books and manga as Series, Volume, Copy and Purchase, with per-volume ownership and read status,
-  box-set purchases and price estimates for books and light novels.
+  box-set purchases and price estimates for books and light novels. Manga details on Mac and PDA (`/pda.html`)
+  show a collection grid. Use **Missing** to find and record purchases, or select an owned volume to update its reading status.
 
 On top of the training data sits a game-like stat layer: STAMINA, STRENGTH and LEANNESS (0 to 100), a daily readiness
 call and goal quests. Formulas are in [`docs/FORMULAS.md`](docs/FORMULAS.md).

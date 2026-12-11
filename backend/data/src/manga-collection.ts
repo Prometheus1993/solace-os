@@ -1,4 +1,6 @@
-import { detectEdition, type Copy, type MangaCollection, type MangaCollectionCopy, type Repository } from '@solace/core';
+import {
+  mangaEditionLabel, type MangaCollection, type MangaCollectionCopy, type PdaCollectionSeries, type PdaCollectionVolume, type Repository,
+} from '@solace/core';
 
 function groupBy<T, K>(rows: T[], keyOf: (row: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
@@ -24,13 +26,14 @@ async function readCollection(repo: Repository) {
     .map((entry) => ({
       entry,
       volumes: (volumesBySeries.get(entry.id) ?? []).map((volume) => {
-        const owned = (copiesByVolume.get(volume.id) ?? []).map((copy: Copy): MangaCollectionCopy => {
+        const owned = (copiesByVolume.get(volume.id) ?? []).map((copy) => {
           const purchase = copy.purchaseId === null ? undefined : purchaseById.get(copy.purchaseId);
-          return {
+          const summary: MangaCollectionCopy = {
             id: copy.id, volumeNumber: volume.volumeNumber, title: volume.title,
             acquiredDate: purchase?.date ?? copy.acquiredDate, shop: purchase?.estimated ? null : purchase?.source ?? null,
             pricePaid: null,
           };
+          return { copy, summary };
         });
         return { volume, owned };
       }),
@@ -41,38 +44,34 @@ export async function listMangaCollection(repo: Repository): Promise<MangaCollec
   const rows = await readCollection(repo);
   return { series: rows.map(({ entry, volumes }) => ({
     id: entry.id, title: entry.canonicalTitle, author: entry.author,
-    copies: volumes.flatMap(({ owned }) => owned).sort((a, b) => (a.volumeNumber ?? 0) - (b.volumeNumber ?? 0) || a.id - b.id),
+    copies: volumes.flatMap(({ owned }) => owned.map(({ summary }) => summary))
+      .sort((a, b) => (a.volumeNumber ?? 0) - (b.volumeNumber ?? 0) || a.id - b.id),
   })).filter((entry) => entry.copies.length > 0) };
 }
 
-interface PdaVolume {
-  number: number | null;
-  title: string | null;
-  purchase?: { cents: number | null; estimated: boolean; date: string | null; shop: string | null };
-}
-
-export async function listPdaCollection(repo: Repository) {
+export async function listPdaCollection(repo: Repository): Promise<{ series: PdaCollectionSeries[] }> {
   const rows = await readCollection(repo);
   return { series: rows.map(({ entry, volumes }) => {
-    const visible: PdaVolume[] = [];
+    const visible: PdaCollectionVolume[] = [];
+    const missing = { copyId: null, readStatus: null, readDate: null };
     const numbers = new Set<number | null>();
     for (const { volume, owned } of volumes) {
       numbers.add(volume.volumeNumber);
-      const item = { number: volume.volumeNumber, title: volume.title };
-      if (!owned.length) visible.push(item);
-      for (const copy of owned) visible.push({ ...item, purchase: {
-        cents: null, estimated: false,
-        date: copy.acquiredDate, shop: copy.shop,
-      } });
+      const item = { number: volume.volumeNumber, title: volume.title, recorded: true, format: volume.format };
+      if (!owned.length) visible.push({ ...item, ...missing });
+      for (const { copy, summary } of owned) visible.push({
+        ...item, copyId: copy.id, readStatus: copy.readStatus, readDate: copy.readDate,
+        purchase: { cents: null, estimated: false, date: summary.acquiredDate, shop: summary.shop },
+      });
     }
     // Virtual placeholders are bounded for books with implausibly large external counts.
     // Every concrete record is returned regardless of its number.
     for (let n = 1; n <= Math.min(entry.totalVolumesKnown ?? 0, 1000); n++) {
-      if (!numbers.has(n)) visible.push({ number: n, title: null });
+      if (!numbers.has(n)) visible.push({ number: n, title: null, recorded: false, format: null, ...missing });
     }
-    const edition = detectEdition(entry.canonicalTitle);
     return { id: entry.id, title: entry.canonicalTitle, author: entry.author ?? '', publisher: entry.englishPublisher,
-      edition: [entry.englishPublisher, edition === 'standard' ? '' : edition].filter(Boolean).join(' · '),
+      edition: mangaEditionLabel(entry.canonicalTitle, entry.englishPublisher),
+      coverUrl: entry.coverUrl, totalVolumesKnown: entry.totalVolumesKnown,
       volumes: visible.sort((a, b) => (a.number ?? 0) - (b.number ?? 0)) };
   }) };
 }

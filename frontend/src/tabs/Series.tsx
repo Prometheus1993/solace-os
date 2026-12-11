@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import type { DashboardDTO } from '@solace/core';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { mangaEditionLabel, type DashboardDTO } from '@solace/core';
 import { C, cssVars, formatEur } from '../tokens.ts';
 import { BarTrack } from '../ui.tsx';
 import { READ_STATUS_LABELS, SERIES_STATE_LABELS } from '../labels.ts';
+import { MangaSeriesDetail } from '../manga/MangaSeriesDetail.tsx';
 import { AccordionList, Card, Field, FilterTabs, getJson, InsetPanel, postJson, StatTile, TabShell, TileGrid } from './parts.tsx';
 import { archiveSpend } from './spend.ts';
 import { filterTabsFor, matcherFor, matchesQuery, type Kind, type SeriesFilter, type SeriesItem } from './series-filters.ts';
@@ -169,7 +170,7 @@ function SeriesRow({ s, kind, selected, expanded, onEdit, onToggleVolumes }: { s
         </div>
       </div>
       {/* Separate disclosure — its OWN state (expandedSeriesId), independent of the edit accordion. */}
-      {s.volumes.length > 0 && (
+      {kind === 'book' && s.volumes.length > 0 && (
         <button
           className={`parts-button series-vol-toggle${expanded ? ' is-expanded' : ''}`}
           onClick={(e) => { e.stopPropagation(); onToggleVolumes(); }}
@@ -228,6 +229,20 @@ function VolumePanel({ s, onSetRead, savingCopyId }: { s: SeriesItem; onSetRead:
       </div>
     </div>
   );
+}
+
+function DesktopMangaDetail({ series, editAction, onReload }: {
+  series: SeriesItem; editAction: ReactNode; onReload: () => void | Promise<void>;
+}) {
+  const volumes = useMemo(() => series.volumes.map((volume) => ({
+    number: volume.volumeNumber, title: volume.title, copyId: volume.owned ? volume.copyId : null,
+    readStatus: volume.readStatus, readDate: volume.readDate, format: volume.format,
+  })), [series.volumes]);
+  return <MangaSeriesDetail
+    series={{ ...series, edition: mangaEditionLabel(series.title, series.englishPublisher), volumes }}
+    editAction={editAction}
+    onVolumeChange={onReload}
+  />;
 }
 
 function CandidatePicker({ candidates, kind, onPick, onPickRelated }: { candidates: Candidate[]; kind: Kind; onPick: (c: Candidate) => void; onPickRelated: (title: string) => void }) {
@@ -679,13 +694,13 @@ export function Series({ dto, onReload, kind, detailId, onOpen, onBack }: { dto:
         <button className="parts-button series-form__cancel-btn" onClick={reset}>Cancel</button>
         {msg && <span className={`series-form__msg${msg.startsWith('⚠') ? ' is-danger' : ''}`}>{msg}</span>}
       </div>
-      <div className="series-form__footer-hint">
+      {(editId == null || kind === 'book') && <div className="series-form__footer-hint">
         {editId != null
           ? 'Editing series-level fields. Per-volume ownership/reading lives on the volume Copies (▸ volumes) — add new copies/volumes via the API.'
           : isBook
             ? 'A book is automatically "Complete" once you mark it Read.'
             : 'For a series, "Complete" is automatic — when Read reaches Released. Owned drives the buy hint, so buying ahead (own 24, read 23) won\'t mark it done.'}
-      </div>
+      </div>}
     </>
   );
 
@@ -700,13 +715,19 @@ export function Series({ dto, onReload, kind, detailId, onOpen, onBack }: { dto:
 
   if (detailId != null) {
     const detail = list.find(s => s.id === detailId);
+    const edit = detail && <button className="parts-button" onClick={() => toggleEdit(detail)}>{editId === detail.id ? 'Close editor' : 'Edit details'}</button>;
     return <TabShell className="series-fit">
       {onBack ? <button className="parts-button" onClick={onBack}>← Back to folder</button> : <a className="parts-button" href={`#shelf/${kind === 'manga' ? 'manga' : 'books'}`}>← Back to shelf</a>}
-      {!detail ? <Card title="Shard unavailable"><p>This book or series is no longer in this archive.</p></Card> : <Card title={detail.title} className="parts-card--scroll">
+      {!detail ? <Card title="Shard unavailable"><p>This book or series is no longer in this archive.</p></Card> : kind === 'manga' ? (
+        <div className="manga-detail-scroll">
+          <DesktopMangaDetail key={detail.id} series={detail} editAction={edit} onReload={onReload} />
+          {editId === detail.id && <InsetPanel scroll>{renderForm()}</InsetPanel>}
+        </div>
+      ) : <Card title={detail.title} className="parts-card--scroll">
         <div style={{ display:'flex', gap:24, alignItems:'flex-start', marginBottom:24 }}>
           <Cover url={detail.coverUrl} w={100} h={150} />
           <div><h2>{detail.title}</h2><p>{detail.author ?? 'Author unknown'}</p><p>{detail.readCount} / {detail.totalVolumesKnown ?? '?'} volumes read</p>
-            <button className="parts-button" onClick={() => toggleEdit(detail)}>{editId === detail.id ? 'Close editor' : 'Edit details'}</button>
+            {edit}
           </div>
         </div>
         {editId === detail.id && <InsetPanel>{renderForm()}</InsetPanel>}
@@ -795,7 +816,7 @@ export function Series({ dto, onReload, kind, detailId, onOpen, onBack }: { dto:
                   onEdit={() => onOpen ? onOpen(s.id) : toggleEdit(s)}
                   onToggleVolumes={() => setExpandedId((cur) => (cur === s.id ? null : s.id))}
                 />
-                {expandedId === s.id && <VolumePanel s={s} onSetRead={(cid, next) => void setVolRead(cid, next)} savingCopyId={savingCopyId} />}
+                {kind === 'book' && expandedId === s.id && <VolumePanel s={s} onSetRead={(cid, next) => void setVolRead(cid, next)} savingCopyId={savingCopyId} />}
               </>
             )}
             renderEditor={() => renderForm()}

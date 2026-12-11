@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Manga collection preview · Solace</title>
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      color: var(--color-text-1);
+      background: radial-gradient(ellipse at 50% 0, #211d31, var(--color-base) 58%) fixed;
+      font: 14px/1.5 var(--font-body);
+    }
+    h1, h2, p, ul, dl, dd { margin: 0; }
+    h1, h2 { font-family: var(--font-title); font-weight: 600; }
+    ul { list-style: none; padding: 0; }
+    :focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 3px; }
+    button, select, input { color: inherit; font: inherit; border-radius: 2px; }
+    button, select { cursor: pointer; }
+    button, select, .volume-input {
+      min-height: 44px;
+      border: 1px solid var(--color-border-strong);
+      background: var(--color-surface-2);
+    }
+    button { padding: 8px 14px; }
+    button:hover { border-color: var(--color-cyan); color: var(--color-cyan); }
+    select, .volume-input { padding: 8px 12px; background: var(--color-surface-input); }
+    .mono { font-family: var(--font-mono); }
+    .muted { color: var(--color-text-2); }
+    .shell { width: min(100% - 32px, 1000px); margin-inline: auto; }
+    .masthead { background: #100f17; border-bottom: 1px solid var(--color-hairline); }
+    .masthead .shell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 68px;
+      padding-block: 8px;
+    }
+    .brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+    .brand strong { color: var(--color-cyan); font: 600 21px/1 var(--font-title); }
+    .brand span { color: var(--color-text-2); font: 13px var(--font-mono); letter-spacing: .08em; }
+    .sample-picker { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--color-text-2); }
+    .sample-picker select { color: var(--color-text-1); min-width: 0; max-width: 100%; }
+    main.shell { display: grid; gap: 18px; padding-block: 28px 40px; }
+    .overview, .volumes {
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-1);
+      border-radius: 3px;
+    }
+    .overview {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) minmax(17rem, .63fr);
+      align-items: center;
+      gap: 24px;
+      padding: 20px 24px;
+      background: linear-gradient(110deg, #242137 0, var(--color-surface-1) 53%);
+      box-shadow: inset 0 1px #a8a4ff38;
+    }
+    .cover {
+      width: 94px;
+      aspect-ratio: 2 / 3;
+      border: 1px solid #a8a4ff70;
+      background: #2f2949 url('./manga-collection-covers.webp') 0 0 / 200% 200%;
+      box-shadow: 4px 4px #0a1119;
+    }
+    .cover[data-series="river-gate"] { background-position: 100% 0; }
+    .cover[data-series="last-signal"] { background-position: 0 100%; }
+    .cover[data-series="greenhouse"] { background-position: 100% 100%; }
+    .identity { display: grid; gap: 4px; }
+    .identity h1 { font-size: clamp(29px, 4vw, 46px); line-height: 1.03; letter-spacing: -.035em; overflow-wrap: anywhere; }
+    .edition { color: var(--color-violet); font: 14px/1.4 var(--font-mono); }
+    .counts { display: grid; gap: 8px; padding-left: 24px; border-left: 1px solid var(--color-border); }
+    .ownership { color: var(--color-text-2); font: 21px/1 var(--font-mono); }
+    .ownership strong { color: var(--color-cyan); font-size: 41px; font-weight: 400; vertical-align: -.09em; }
+    .counts-meta { display: flex; align-items: baseline; gap: 2px 12px; flex-wrap: wrap; color: var(--color-text-2); }
+    .counts-meta > span + span::before { content: '·'; margin-right: 12px; color: var(--color-violet); }
+    progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; background: var(--color-surface-input); }
+    progress::-webkit-progress-bar { background: var(--color-surface-input); }
+    progress::-webkit-progress-value { background: var(--color-cyan); }
+    progress::-moz-progress-bar { background: var(--color-cyan); }
+    .volumes { padding: 20px 24px 24px; }
+    .section-heading, .grid-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .section-heading { margin-bottom: 12px; }
+    .section-heading h2 { font-size: 24px; }
+    .add-volume { color: var(--color-cyan); }
+    .add-volume span { margin-right: 4px; }
+    .grid-controls { padding-block: 0 14px; }
+    .filters { display: flex; gap: 6px; }
+    .filters button { font: 15px var(--font-mono); border-color: var(--color-border); }
+    .filters button[aria-pressed="true"] { color: var(--color-cyan); border-color: var(--color-cyan); background: #152e3c; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+    .legend li { display: flex; align-items: center; gap: 6px; color: var(--color-text-2); font: 14px/1.2 var(--font-mono); }
+    [data-state="missing"] { --state: #9eacb7; }
+    [data-state="unread"] { --state: var(--color-violet); }
+    [data-state="reading"] { --state: var(--color-amber); }
+    [data-state="read"] { --state: var(--color-ok); }
+    .symbol { color: var(--state); font: 16px/1 ui-monospace, Menlo, monospace; }
+    .volume-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 8px; }
+    .volume-grid li.one-shot { grid-column: span 2; }
+    .tile {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 4px;
+      width: 100%;
+      min-height: 72px;
+      padding: 6px 2px;
+      border-color: color-mix(in srgb, var(--state) 47%, var(--color-surface-1));
+      background: color-mix(in srgb, var(--state) 9%, var(--color-surface-input));
+    }
+    .tile[data-state="missing"] { background: var(--color-surface-input); border-style: dashed; color: var(--color-text-2); }
+    .tile:hover { background: var(--color-surface-3); }
+    .tile-number { font: 23px/1 var(--font-mono); overflow-wrap: anywhere; }
+    .empty { color: var(--color-text-2); border-top: 1px solid var(--color-hairline); padding-top: 16px; }
+    .notice {
+      position: fixed;
+      inset: auto max(16px, calc((100% - 1000px) / 2)) 16px 16px;
+      width: fit-content;
+      max-width: calc(100% - 32px);
+      margin-left: auto;
+      color: var(--color-ok);
+      background: var(--color-surface-input);
+      box-shadow: 0 3px 14px #0006;
+      pointer-events: none;
+    }
+    .notice:not(:empty) { padding: 10px 14px; border: 1px solid var(--color-border-strong); }
+    dialog {
+      width: min(440px, 100% - 24px);
+      max-height: calc(100% - 24px);
+      overflow-y: auto;
+      padding: 20px;
+      color: var(--color-text-1);
+      background: var(--color-surface-overlay);
+      border: 1px solid var(--color-border-strong);
+      border-radius: 3px;
+      box-shadow: 0 12px 48px #0008;
+    }
+    dialog::backdrop { background: var(--color-scrim); }
+    .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .dialog-header h2 { font-size: 24px; }
+    .stack { display: grid; gap: 12px; }
+    .volume-input { width: 100%; margin-top: 5px; font: 16px var(--font-mono); }
+    .primary { border-color: var(--color-magenta); background: var(--color-magenta-fill); }
+    .primary:hover { color: var(--color-text-1); border-color: var(--color-text-1); }
+    .review { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--color-border); }
+    .review dt { color: var(--color-text-2); }
+    .status-options { margin: 0; padding: 0; border: 0; }
+    .status-options legend { margin-bottom: 6px; color: var(--color-text-2); }
+    .status-options label { display: flex; align-items: center; gap: 8px; padding: 6px 10px; min-height: 44px; cursor: pointer; border: 1px solid var(--color-border); }
+    .status-options input { accent-color: var(--color-cyan); }
+    .status-options label:has(:checked) { border-color: var(--color-cyan); background: var(--color-surface-3); }
+    .error { color: var(--color-danger); }
+    .error:empty { display: none; }
+    @media (max-width: 780px) {
+      .overview { grid-template-columns: auto minmax(0, 1fr) minmax(13rem, .7fr); gap: 16px; }
+      .counts { padding-left: 16px; }
+      .volume-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .shell { width: calc(100% - 24px); }
+      .masthead .shell { min-height: 62px; }
+      .brand { display: grid; gap: 3px; }
+      .sample-picker { display: grid; gap: 2px; font-size: 12px; }
+      .sample-picker select { min-height: 44px; max-width: 174px; font-size: 16px; padding: 6px 5px; }
+      main.shell { padding-top: 14px; gap: 12px; }
+      .overview { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 14px; }
+      .cover { width: 66px; }
+      .counts { grid-column: 1 / -1; padding: 10px 0 0; border-left: 0; border-top: 1px solid var(--color-hairline); }
+      .ownership { font-size: 18px; }
+      .ownership strong { font-size: 32px; }
+      .volumes { padding: 12px 10px; }
+      .section-heading h2 { font-size: 20px; }
+      .add-volume { padding-inline: 8px; font-size: 13px; }
+      .grid-controls { gap: 10px; }
+      .legend { display: grid; grid-template-columns: auto auto; gap: 5px 16px; }
+      .volume-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+      .tile { min-height: 54px; }
+      .tile-number { font-size: 21px; }
+      dialog { margin: auto auto 12px; padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell">
+      <div class="brand"><strong>Solace</strong><span>Manga</span></div>
+      <label class="sample-picker" for="series-picker">
+        <span class="mono">Sample series</span>
+        <select id="series-picker"></select>
+      </label>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="overview" aria-labelledby="series-title">
+      <div class="cover" id="series-cover" role="img"></div>
+      <div class="identity">
+        <h1 id="series-title"></h1>
+        <p id="series-author" class="muted"></p>
+        <p id="series-edition" class="edition"></p>
+      </div>
+      <div class="counts">
+        <p class="ownership"><strong id="owned-count"></strong><span id="owned-total"></span></p>
+        <progress id="ownership-progress" aria-label="Ownership progress"></progress>
+        <p class="counts-meta mono">
+          <span id="read-count"></span><span id="unknown-total" hidden>Total unknown</span><span id="extra-count" hidden></span>
+        </p>
+      </div>
+    </section>
+    <section class="volumes" aria-labelledby="volumes-title">
+      <div class="section-heading">
+        <h2 id="volumes-title">Volumes</h2>
+        <button id="add-volume" class="add-volume" type="button"><span aria-hidden="true">+</span> Add another volume</button>
+      </div>
+      <div class="grid-controls">
+        <div class="filters" role="group" aria-label="Filter volumes">
+          <button type="button" id="filter-all" aria-pressed="true">All</button>
+          <button type="button" id="filter-missing" aria-pressed="false">Missing <span id="missing-count"></span></button>
+        </div>
+        <ul class="legend" id="volume-key" aria-label="Volume states"></ul>
+      </div>
+      <ul class="volume-grid" id="volume-grid" aria-labelledby="volumes-title"></ul>
+      <p class="empty" id="no-missing" hidden>No missing volumes in this series.</p>
+    </section>
+  </main>
+  <div class="notice" id="notice" role="status"></div>
+
+  <dialog id="volume-dialog" aria-labelledby="dialog-title">
+    <header class="dialog-header">
+      <h2 id="dialog-title" tabindex="-1"></h2>
+      <button id="close-panel" type="button">Close</button>
+    </header>
+    <form class="stack" id="purchase-form" hidden>
+      <p class="muted" id="purchase-series"></p>
+      <label id="number-field">Volume number <input class="volume-input" id="volume-number" inputmode="decimal" required autocomplete="off" aria-describedby="purchase-error"></label>
+      <p id="purchase-one-shot" hidden>One-shot</p>
+      <p id="purchase-error" class="error" role="alert"></p>
+      <button class="primary" type="submit">Review purchase</button>
+    </form>
+    <section class="stack" id="purchase-review" hidden>
+      <dl class="review">
+        <dt>Series</dt><dd id="review-series"></dd>
+        <dt>Edition</dt><dd id="review-edition"></dd>
+        <dt>Volume</dt><dd id="review-volume"></dd>
+      </dl>
+      <p class="muted">This marks the volume Owned unread.</p>
+      <button class="primary" id="confirm-purchase" type="button">Confirm purchase</button>
+      <button id="edit-purchase" type="button">Edit purchase</button>
+    </section>
+    <form class="stack" id="reading-form" hidden>
+      <p class="muted" id="reading-volume"></p>
+      <fieldset class="status-options stack" id="reading-options"><legend>Reading status</legend></fieldset>
+      <button class="primary" type="submit">Save status</button>
+    </form>
+  </dialog>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const states = {
+      missing: { label: 'Missing', symbol: '–' },
+      unread: { label: 'Owned unread', symbol: '○' },
+      reading: { label: 'Reading', symbol: '◐' },
+      read: { label: 'Read', symbol: '✓' },
+    };
+    const ownership = ({ unread = [], reading = [], read = [] }) => new Map([
+      ...unread.map((number) => [number, 'unread']),
+      ...reading.map((number) => [number, 'reading']),
+      ...read.map((number) => [number, 'read']),
+    ]);
+    const samples = [
+      {
+        id: 'night-rail', title: 'Night Rail', author: 'Mika Arai', edition: 'Standard paperback', total: 20,
+        cover: 'A courier walking railway tracks beneath a lavender moon',
+        volumes: ownership({ read: [1, 2, 4, 5, 7, 9], reading: [10], unread: [3, 6, 12, 16, 19] }),
+      },
+      {
+        id: 'river-gate', title: 'River Gate', author: 'Ren Kurosawa', edition: 'Standard paperback', total: 100,
+        cover: 'An explorer facing a colossal river gate in a city',
+        volumes: ownership({
+          read: Array.from({ length: 28 }, (_, index) => index + 1),
+          reading: [29], unread: [30, 31, 33, 38, 42, 48, 57, 68, 87, 100],
+        }),
+      },
+      {
+        id: 'last-signal', title: 'The Last Signal', author: 'Nao Ishida', edition: 'Collector’s edition', total: null,
+        cover: 'An astronaut reaching for a signal against a coral sky',
+        volumes: ownership({ read: [0, 1, 2], reading: [4.5], unread: [5, 8, 12] }),
+      },
+      {
+        id: 'greenhouse', title: 'The Greenhouse', author: 'Yui Mori', edition: 'Hardcover', total: 1,
+        cover: 'A lit greenhouse door in a field of flowers at night', volumes: new Map(),
+      },
+    ];
+    const picker = $('series-picker');
+    const dialog = $('volume-dialog');
+    const grid = $('volume-grid');
+    const numberInput = $('volume-number');
+    let series = samples[0];
+    let filter = 'all';
+    let activeNumber;
+    let opener;
+    let noticeTimer;
+    let visibleVolumes = [];
+
+    function volumeName(number) {
+      return number === null ? 'One-shot' : `Volume ${number}`;
+    }
+
+    function stateSymbol(state) {
+      const symbol = document.createElement('span');
+      symbol.className = 'symbol';
+      symbol.setAttribute('aria-hidden', 'true');
+      symbol.textContent = states[state].symbol;
+      return symbol;
+    }
+
+    function wholeVolumeEnd() {
+      if (series.total !== null) return series.total;
+      return Math.max(0, ...[...series.volumes.keys()].filter(Number.isInteger));
+    }
+
+    function collectionNumbers() {
+      if (series.total === 1) return [null];
+      const end = wholeVolumeEnd();
+      const numberedRun = Array.from({ length: end }, (_, index) => index + 1);
+      const extras = [...series.volumes.keys()].filter((number) => !Number.isInteger(number) || number < 1 || number > end);
+      return numberedRun.concat(extras).sort((a, b) => a - b);
+    }
+
+    function renderSummary() {
+      const owned = [...series.volumes.entries()].filter(([, state]) => state !== 'missing');
+      const ownsCountedVolume = ([number]) => series.total === 1 || (Number.isInteger(number) && number >= 1 && number <= series.total);
+      const counted = series.total === null ? owned.length : owned.filter(ownsCountedVolume).length;
+      const extras = owned.length - counted;
+      $('owned-count').textContent = counted;
+      $('owned-total').textContent = series.total === null ? ' owned' : ` of ${series.total} owned`;
+      $('read-count').textContent = `${owned.filter(([, state]) => state === 'read').length} read`;
+      $('unknown-total').hidden = series.total !== null;
+      $('extra-count').hidden = extras === 0;
+      $('extra-count').textContent = `+${extras} extra owned`;
+      const progress = $('ownership-progress');
+      progress.hidden = series.total === null;
+      progress.max = series.total ?? 1;
+      progress.value = counted;
+    }
+
+    function renderGrid() {
+      const numbers = collectionNumbers();
+      const missing = numbers.filter((number) => (series.volumes.get(number) ?? 'missing') === 'missing');
+      $('filter-all').setAttribute('aria-pressed', String(filter === 'all'));
+      $('filter-missing').setAttribute('aria-pressed', String(filter === 'missing'));
+      $('missing-count').textContent = missing.length;
+      visibleVolumes = filter === 'missing' ? missing : numbers;
+      grid.replaceChildren(...visibleVolumes.map((number) => {
+        const state = series.volumes.get(number) ?? 'missing';
+        const item = document.createElement('li');
+        item.classList.toggle('one-shot', number === null);
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'tile';
+        tile.dataset.state = state;
+        tile.setAttribute('aria-label', `${volumeName(number)}, ${states[state].label}`);
+        tile.setAttribute('aria-haspopup', 'dialog');
+        const label = document.createElement('span');
+        label.className = 'tile-number';
+        label.textContent = number ?? 'One-shot';
+        tile.append(label, stateSymbol(state));
+        tile.addEventListener('click', () => {
+          if (state === 'missing') openPurchase(tile, number);
+          else openReading(tile, number, state);
+        });
+        item.append(tile);
+        return item;
+      }));
+      grid.hidden = visibleVolumes.length === 0;
+      $('no-missing').hidden = visibleVolumes.length !== 0;
+    }
+
+    function showSeries() {
+      filter = 'all';
+      $('series-title').textContent = series.title;
+      $('series-author').textContent = series.author;
+      $('series-edition').textContent = series.edition;
+      $('series-cover').dataset.series = series.id;
+      $('series-cover').setAttribute('aria-label', `${series.title} cover. ${series.cover}.`);
+      $('add-volume').hidden = series.total === 1;
+      $('notice').textContent = '';
+      renderSummary();
+      renderGrid();
+    }
+
+    function showPanel(panel, title) {
+      for (const id of ['purchase-form', 'purchase-review', 'reading-form']) $(id).hidden = id !== panel;
+      const heading = $('dialog-title');
+      heading.textContent = title;
+      if (!dialog.open) dialog.showModal();
+      dialog.scrollTop = 0;
+      heading.focus({ preventScroll: true });
+    }
+
+    function openPurchase(button, number) {
+      opener = button;
+      activeNumber = number;
+      $('purchase-series').textContent = `${series.title} · ${series.edition}`;
+      $('number-field').hidden = number === null;
+      numberInput.disabled = number === null;
+      numberInput.value = number ?? '';
+      $('purchase-one-shot').hidden = number !== null;
+      $('purchase-error').textContent = '';
+      showPanel('purchase-form', 'Add purchase');
+    }
+
+    function openReading(button, number, state) {
+      opener = button;
+      activeNumber = number;
+      $('reading-volume').textContent = series.title;
+      for (const option of $('reading-options').querySelectorAll('input')) option.checked = option.value === state;
+      showPanel('reading-form', volumeName(number));
+    }
+
+    function closePanel() {
+      dialog.close();
+      opener.focus();
+    }
+
+    function saveVolume(number, state) {
+      const openedIndex = [...grid.children].findIndex((item) => item.firstElementChild === opener);
+      const openedNumber = visibleVolumes[openedIndex];
+      series.volumes.set(number, state);
+      renderSummary();
+      renderGrid();
+      if (openedIndex >= 0) {
+        const sameIndex = visibleVolumes.indexOf(openedNumber);
+        const nextIndex = Math.min(openedIndex, visibleVolumes.length - 1);
+        opener = grid.children[sameIndex >= 0 ? sameIndex : nextIndex]?.firstElementChild ?? $('filter-missing');
+      }
+      closePanel();
+      $('notice').textContent = `${volumeName(number)} marked ${states[state].label.toLowerCase()}.`;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { $('notice').textContent = ''; }, 4500);
+    }
+
+    for (const sample of samples) picker.add(new Option(sample.title, sample.id));
+    picker.addEventListener('change', () => {
+      series = samples.find((sample) => sample.id === picker.value);
+      showSeries();
+    });
+    for (const name of ['all', 'missing']) {
+      $(`filter-${name}`).addEventListener('click', () => {
+        filter = name;
+        renderGrid();
+      });
+    }
+    for (const [state, { label }] of Object.entries(states)) {
+      const key = document.createElement('li');
+      key.dataset.state = state;
+      key.append(stateSymbol(state), label);
+      $('volume-key').append(key);
+      if (state === 'missing') continue;
+      const choice = document.createElement('label');
+      choice.dataset.state = state;
+      const radio = document.createElement('input');
+      radio.type = 'radio';
+      radio.name = 'reading-status';
+      radio.value = state;
+      choice.append(radio, stateSymbol(state), label);
+      $('reading-options').append(choice);
+    }
+
+    $('add-volume').addEventListener('click', (event) => openPurchase(event.currentTarget));
+    numberInput.addEventListener('input', () => { $('purchase-error').textContent = ''; });
+    $('purchase-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const value = numberInput.value.trim();
+      const number = numberInput.disabled ? null : Number(value.replace(',', '.'));
+      let error = '';
+      // Bound the standalone sample grid when a purchase extends an unknown series.
+      if (number !== null && (!/^\d+([.,]\d+)?$/.test(value) || number > 9999)) {
+        error = 'Enter a volume number from 0 to 9999.';
+      } else if (series.volumes.has(number) && series.volumes.get(number) !== 'missing') {
+        error = `${volumeName(number)} is already owned.`;
+      }
+      if (error) {
+        $('purchase-error').textContent = error;
+        numberInput.focus();
+        return;
+      }
+      activeNumber = number;
+      $('review-series').textContent = series.title;
+      $('review-edition').textContent = series.edition;
+      $('review-volume').textContent = number ?? 'One-shot';
+      showPanel('purchase-review', 'Review purchase');
+    });
+    $('edit-purchase').addEventListener('click', () => showPanel('purchase-form', 'Add purchase'));
+    $('confirm-purchase').addEventListener('click', () => saveVolume(activeNumber, 'unread'));
+    $('reading-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      saveVolume(activeNumber, new FormData(event.currentTarget).get('reading-status'));
+    });
+    $('close-panel').addEventListener('click', closePanel);
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closePanel();
+    });
+    showSeries();
+  </script>
+</body>
+</html>
