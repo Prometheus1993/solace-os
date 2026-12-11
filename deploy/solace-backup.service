@@ -1,0 +1,11 @@
+[Unit]
+Description=Solace encrypted SQLite backup
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/solace
+EnvironmentFile=/etc/solace-backup.env
+UMask=0077
+ExecStart=/bin/bash /opt/solace/deploy/backup.sh

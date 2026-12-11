@@ -11,6 +11,7 @@ import { schoolTaskRoutes } from './routes/school-tasks.ts';
 import { strengthRoutes } from './routes/strength.ts';
 import { trainingRoutes } from './routes/training.ts';
 import { createSyncRunner, demoSyncDisabled } from './sync-runner.ts';
+import { allowedWebRequest, serveWeb } from './web.ts';
 
 // The server is a READ-ONLY DTO + Garmin sync + narrow manual-entry write endpoints. This file only boots it:
 // env, DB, CORS, and the route table. The routes live in ./routes/, one file per area; ./http.ts is the
@@ -39,6 +40,13 @@ const PORT = Number(process.env['PORT'] ?? 8787);
 // Bind localhost-only by default — this is a single-user dashboard whose writable API (weight / goals /
 // Garmin-sync / life-sim writes) has no auth. Set HOST=0.0.0.0 to deliberately expose it on the LAN.
 const HOST = process.env['HOST'] ?? '127.0.0.1';
+const webRoot = process.env['SOLACE_WEB_ROOT'] ? resolve(process.env['SOLACE_WEB_ROOT']) : undefined;
+const originSetting = process.env['SOLACE_PRIVATE_ORIGIN'];
+const privateOrigin = originSetting ? new URL(originSetting) : undefined;
+if (privateOrigin && (privateOrigin.protocol !== 'https:' || privateOrigin.origin !== originSetting ||
+    !privateOrigin.hostname.endsWith('.ts.net'))) {
+  throw new Error('SOLACE_PRIVATE_ORIGIN must be the exact HTTPS origin shown by Tailscale Serve.');
+}
 // Default to the project DB; SOLACE_DB overrides it (used by tests to point at a throwaway DB).
 let dbPath: string;
 try {
@@ -67,9 +75,27 @@ const sync = createSyncRunner({ repo, clock, weather, serialize, doSync: demo ? 
 const deps: Deps = { repo, clock, weather, sky, serialize, sync };
 const routes = mergeRoutes(trainingRoutes(deps), examRoutes(deps), schoolTaskRoutes(deps), archivesRoutes(deps), strengthRoutes(deps));
 
-const exposed = !isLoopbackBind(HOST);
+const exposed = webRoot !== undefined || !isLoopbackBind(HOST);
 const ALLOWED_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const server = createServer((req, res) => {
+  if (webRoot) {
+    if (!allowedWebRequest(req, privateOrigin)) {
+      res.writeHead(403).end();
+      return;
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    const path = (req.url ?? '').split('?', 1)[0];
+    if (path === '/api' || path?.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      dispatch(routes, req, res, { exposed });
+    } else if (req.method === 'GET' || req.method === 'HEAD') {
+      void serveWeb(webRoot, req, res).catch(() => res.destroy());
+    } else {
+      res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    }
+    return;
+  }
   // Reflect CORS ONLY for localhost origins — never `*`. The web app reaches the API same-origin via the
   // Vite proxy (no CORS needed), so a wildcard would only let an arbitrary website the user visits read
   // this no-auth dashboard's personal data cross-origin.

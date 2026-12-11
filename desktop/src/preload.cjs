@@ -4,6 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('solaceDesktop', {
+  usingVps: process.argv.includes('--solace-vps-mode'),
   garminAuthExpired: () => ipcRenderer.send('garmin-auth-expired'),
   spotify: {
     status: () => ipcRenderer.invoke('spotify-status'),

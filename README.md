@@ -64,18 +64,17 @@ Open <http://localhost:5177>. Garmin sync is disabled in the demo. To only (re)c
 
 ## Run with Docker
 
-One container runs the API and the web UI (the same two processes as `npm start`), on demo data by default.
+One container serves the built web app and API on the same origin. On a VPS, use the
+[private deployment and recovery guide](docs/vps.md).
 
 ```sh
-docker compose up --build   # then open http://localhost:5174
-docker compose down         # stops it; your data stays in the volume (add -v to delete it)
+docker compose up --build   # http://127.0.0.1:5174, with invented demo data
 ```
 
-- **Data** lives in the named volume `solace-data`, mounted at `/app/data` (the `.sqlite`, `-wal` and `-shm` files together). The demo database is seeded once on first start; your edits persist.
-- **Demo or your own data:** `SOLACE_DEMO=0 docker compose up` uses `data/solace.sqlite` in the same volume (created on first start). The default, `SOLACE_DEMO=1`, uses fake data and disables Garmin sync.
-- **Port:** only the web UI is published, on `127.0.0.1` (never your network); the API stays inside the container and the UI proxies `/api` to it. Change the host port with `SOLACE_PORT=5180`.
-- **Garmin sync (optional, `SOLACE_DEMO=0` only):** log in once on your own machine (see Garmin sync), then uncomment the `~/.garminconnect` volume in `compose.yaml`. It must be read-write because the token is refreshed. Without a token, SYNC GARMIN shows a clear error.
-- **Price table:** the container uses `config/price-table.example.json`; uncomment the `price-table.json` volume in `compose.yaml` to use your own.
+- The host port is bound to localhost. Set `SOLACE_PORT` to run alongside an existing instance.
+- The named `solace-data` volume holds both databases, including any SQLite WAL files. Demo edits persist.
+- `SOLACE_DEMO=0 docker compose up` selects `data/solace.sqlite`. Garmin sync needs the optional token mount documented in the VPS guide.
+- Open `/strength.html` for direct access to the strength form and history.
 
 ## Requirements and setup
 
@@ -138,7 +137,8 @@ Connect, stores them, backfills run temperatures from Open-Meteo and recomputes 
 2. Log in once (interactive, in your own terminal). This stores a token in `~/.garminconnect`:
 
    ```sh
-   uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp@0.1.0 garmin-mcp-auth --force-reauth
+   uvx --python 3.12 --with 'mcp<2' --with 'garminconnect==0.3.2' \
+     --from git+https://github.com/Taxuspt/garmin_mcp@0.1.0 garmin-mcp-auth --force-reauth
    ```
 
    Run the same command again when the sync reports that your login expired (the token lasts months).

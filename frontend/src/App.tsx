@@ -15,7 +15,7 @@ type Toast = { msg: string; tone: 'info' | 'ok' | 'err' } | null;
 declare global {
   interface Window {
     /** Present only inside the Mac app (desktop/src/preload.cjs). */
-    solaceDesktop?: { garminAuthExpired(): void; spotify: SolaceSpotify };
+    solaceDesktop?: { usingVps?: boolean; garminAuthExpired(): void; spotify: SolaceSpotify };
   }
 }
 interface SyncResponse {
@@ -129,7 +129,10 @@ export function App() {
         setToast({ msg: 'A Garmin sync is already running.', tone: 'info' });
       } else if (j.error === 'auth') {
         window.solaceDesktop?.garminAuthExpired();
-        setToast({ msg: 'Garmin login expired — run: uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp@0.1.0 garmin-mcp-auth --force-reauth', tone: 'err' });
+        const msg = window.solaceDesktop?.usingVps || window.location.hostname.endsWith('.ts.net')
+          ? 'Garmin login expired. Sign in again on the VPS using the command in the Solace VPS guide.'
+          : "Garmin login expired. Run: uvx --python 3.12 --with 'mcp<2' --with 'garminconnect==0.3.2' --from git+https://github.com/Taxuspt/garmin_mcp@0.1.0 garmin-mcp-auth --force-reauth";
+        setToast({ msg, tone: 'err' });
       } else {
         setToast({ msg: `Sync failed — ${j.message ?? j.error ?? 'unknown error'}`, tone: 'err' });
       }
@@ -177,7 +180,7 @@ export function App() {
 
   if (!entered) return <StartScreen onEnter={enter} />;
 
-  if (!dto) return <LinkState offline={source === 'offline'} />;
+  if (!dto) return <LinkState offline={source === 'offline'} usingVps={window.solaceDesktop?.usingVps} />;
 
   return (
     <div className={`app-root${fadeIn ? ' ss-fade-in' : ''}`}>

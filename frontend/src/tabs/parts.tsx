@@ -14,7 +14,7 @@ export function Card({
   style,
   accent = C.gold,
   headerRight,
-  className,
+  className, id,
 }: {
   title?: string;
   children: ReactNode;
@@ -25,9 +25,10 @@ export function Card({
   headerRight?: ReactNode;
   /** Extra class on the card (e.g. `parts-card--scroll`: the card shrinks to its slot and scrolls inside). */
   className?: string;
+  id?: string;
 }) {
   return (
-    <div className={className ? `parts-card ${className}` : 'parts-card'} style={{ ...cssVars({ '--panel-accent': accent }), ...style }}>
+    <div id={id} className={className ? `parts-card ${className}` : 'parts-card'} style={{ ...cssVars({ '--panel-accent': accent }), ...style }}>
       {title && (
         <>
           <div className="parts-card__title-row">

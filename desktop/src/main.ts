@@ -10,8 +10,7 @@ import { registerSpotify } from './spotify.ts';
 
 // Solace as a Mac app. This does what start.sh does: it runs the API server and the Vite web UI as child processes
 // from the repo root (on Node 22, so better-sqlite3 needs no rebuild), then shows the web UI in one window.
-// A Solace that already answers on a port is reused and left alone on quit. The environment passes through
-// unchanged, so the database rules (SOLACE_DB, default path, legacy guard) are exactly those of `npm run server`.
+// Local mode can reuse its servers. VPS mode serves a built frontend on loopback and proxies its API over Tailscale.
 
 /** Global show/hide shortcut: Control+Option+Command+S. Not a macOS system shortcut. */
 const SHORTCUT = 'Control+Alt+Command+S';
@@ -21,6 +20,7 @@ const START_TIMEOUT_MS = 60_000;
 const ports = portsFromEnv(process.env);
 const apiUrl = `http://127.0.0.1:${ports.api}/api/dashboard`;
 const webUrl = `http://localhost:${ports.web}/`;
+const VPS_REAUTH_BODY = 'Sign in to Garmin on the VPS: see the Solace VPS guide.';
 // A packaged app lives outside the repo; `npm run desktop:build` records where the repo is.
 const repoRoot = app.isPackaged
   ? (JSON.parse(readFileSync(join(import.meta.dirname, '..', 'repo-root.json'), 'utf8')) as { repoRoot: string }).repoRoot
@@ -30,6 +30,7 @@ const settingsPath = join(app.getPath('userData'), 'settings.json');
 let settings: Settings;
 let win: BrowserWindow | undefined;
 let quitting = false;
+let usingVps = false;
 /** Only the children this app started. A reused server is never in here. */
 const started: ChildProcess[] = [];
 
@@ -93,11 +94,24 @@ async function ensureService(
 async function startServices(): Promise<void> {
   const node22 = findNode22Bin(homedir(), { exists: existsSync, list: (dir) => (existsSync(dir) ? readdirSync(dir) : []) });
   if (node22 === null) throw new Error('No Node 22 found (Homebrew node@22 keg or ~/.nvm/versions/node/v22.*).');
-  const tsx = join(repoRoot, 'node_modules', '.bin', 'tsx');
-  if (!existsSync(tsx)) throw new Error(`Dependencies are missing. Run "npm install" in ${repoRoot}.`);
   // Same PATH as start.sh: Node 22 first, then Homebrew (uv for the Garmin sync).
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${node22}:/opt/homebrew/bin:${process.env['PATH'] ?? ''}` };
+  if (usingVps) {
+    if (!existsSync(join(repoRoot, 'frontend', 'dist', 'index.html'))) {
+      throw new Error(`The built web interface is missing. Run "npm run build -w web" in ${repoRoot}.`);
+    }
+    await ensureService('Solace web interface', ports.web, () => probe(fetch, webUrl, isSolaceWeb), () =>
+      startChild(join(node22, 'node'), [
+        join(repoRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
+        'preview', join(repoRoot, 'frontend'), '--host', '127.0.0.1', '--port', String(ports.web), '--strictPort',
+      ], { ...env, SOLACE_WEB_PORT: String(ports.web) }),
+      (state) => decideWebStart('start', state),
+    );
+    return;
+  }
 
+  const tsx = join(repoRoot, 'node_modules', '.bin', 'tsx');
+  if (!existsSync(tsx)) throw new Error(`Dependencies are missing. Run "npm install" in ${repoRoot}.`);
   const apiDecision = await ensureService('API server', ports.api, () => probe(fetch, apiUrl, isSolaceApi), () =>
     startChild(tsx, ['backend/server/src/index.ts'], env),
   );
@@ -127,7 +141,10 @@ function createWindow(): void {
     title: 'Solace',
     backgroundColor: '#131019',
     alwaysOnTop: settings.alwaysOnTop,
-    webPreferences: { preload: join(import.meta.dirname, 'preload.cjs') },
+    webPreferences: {
+      preload: join(import.meta.dirname, 'preload.cjs'),
+      additionalArguments: usingVps ? ['--solace-vps-mode'] : [],
+    },
   });
   // Closing the window only hides it: the app and its servers keep running until Cmd+Q.
   win.on('close', (event) => {
@@ -196,13 +213,14 @@ async function notifyTick(): Promise<void> {
   if (isMorning(now.getHours())) {
     try {
       // An empty database answers without missions.
-      missions = ((await (await fetch(apiUrl)).json()) as { missions?: MissionDay[] }).missions ?? [];
+      const response = await fetch(usingVps ? new URL('api/dashboard', webUrl) : apiUrl, { signal: AbortSignal.timeout(6000) });
+      missions = ((await response.json()) as { missions?: MissionDay[] }).missions ?? [];
     } catch {
       return; // API not reachable right now: the next tick tries again
     }
   }
   // Local stat of the token store only (the folder's mtime = the last sign-in); no call to Garmin.
-  const tokenStore = statSync(join(homedir(), '.garminconnect'), { throwIfNoEntry: false });
+  const tokenStore = usingVps ? undefined : statSync(join(homedir(), '.garminconnect'), { throwIfNoEntry: false });
   const plan = planNotifications({
     missions,
     today: now.toLocaleDateString('sv-SE'),
@@ -228,6 +246,7 @@ async function main(): Promise<void> {
   // .env at the repo root, like the server reads it: here it supplies SOLACE_SPOTIFY_CLIENT_ID (the shell wins over the file).
   const envFile = join(repoRoot, '.env');
   if (existsSync(envFile)) process.loadEnvFile(envFile);
+  usingVps = Boolean(process.env['SOLACE_VPS_ORIGIN']);
 
   try {
     await startServices();
@@ -243,7 +262,7 @@ async function main(): Promise<void> {
   if (!globalShortcut.register(SHORTCUT, toggleWindow)) console.error(`[solace] could not register the shortcut ${SHORTCUT}`);
   // The web UI calls this (through preload.cjs) when a Garmin sync answers with the `auth` error.
   ipcMain.on('garmin-auth-expired', () => {
-    new Notification({ title: 'Garmin login expired', body: GARMIN_REAUTH_BODY }).show();
+    new Notification({ title: 'Garmin login expired', body: usingVps ? VPS_REAUTH_BODY : GARMIN_REAUTH_BODY }).show();
   });
   void notifyTick();
   setInterval(() => void notifyTick(), NOTIFY_INTERVAL_MS);

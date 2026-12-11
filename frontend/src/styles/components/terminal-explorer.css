@@ -83,8 +83,6 @@
 
 /* STRENGTH: totals row, then the form and the logged sessions side by side */
 .te-view .str-fit .parts-tile-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.str-log-cols { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:10px; }
-.str-log-col { min-height:0; overflow:auto; scrollbar-width:thin; }
 .te-view .str-log-actions { position:sticky; bottom:-12px; z-index:1; padding:8px 0; background:var(--color-surface-1); }
 .te-view .str-log-list { max-height:none; overflow:visible; }
 

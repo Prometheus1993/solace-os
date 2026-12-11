@@ -16,3 +16,6 @@ dist/
 # local-only
 /source-exports/
 /frontend/src/assets/private/_retired/
+
+# Local VPS mounts
+compose.override.yaml

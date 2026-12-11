@@ -24,7 +24,7 @@ export function Strength({ dto, onReload }: { dto: DashboardDTO; onReload: () =>
         ))}
       </TileGrid>
 
-      <StrengthLog dto={dto} onReload={onReload} />
+      <StrengthLog level={s.level} onReload={onReload} />
     </TabShell>
   );
 }

@@ -2,14 +2,27 @@
 
 Solace can run as a Mac app (Electron), so you no longer need `npm start`. The app is a thin shell: it starts the
 same two processes as `npm start` (API server and web UI, on Node 22) from this repo folder and shows the web UI in
-one window. It uses the same database and the same `.env` as `npm start`.
+one window. By default it uses the same database and the same `.env` as `npm start`.
+
+## Use the shared VPS database
+
+Set `SOLACE_VPS_ORIGIN=https://solace.example.ts.net` in the repository's `.env`, using your exact Tailscale Serve
+origin. Build the Mac app and launch it with Tailscale connected. Electron serves its built interface from the Mac
+and sends API requests to the VPS. The phone and Electron immediately use the same records. The app uses the
+local database when this setting is absent. With the setting present it waits for the VPS when the connection drops.
+
+This mode needs `frontend/dist`, which `npm run desktop:build` creates. For an unpackaged run, first run
+`npm run build -w web`. The Mac shortcuts and Spotify controls remain available. Garmin sign-in and the token store
+belong on the VPS. [VPS setup](vps.md)
+
+## Using the app
 
 - **Reuse:** if Solace already answers on port 8787 or 5174 (for example from `npm start`), the app uses it and does
   not start a second one. Quitting (Cmd+Q) stops only the processes the app started itself.
 - **Closing the window** hides it; the app and its servers keep running. Quit with Cmd+Q.
 - **Show/hide shortcut:** Control+Option+Command+S (⌃⌥⌘S), from anywhere.
 - **Menu "Solace":** "Launch at Login" (on by default) and "Always on Top" (off by default).
-- **Notifications:** on the morning (06:00 to 12:00) of an exam or resit day; when your Garmin login is about
+- **Notifications:** on the morning (06:00 to 12:00) of an exam or resit day; in local mode when your Garmin login is about
   5.5 months old (the age of the `~/.garminconnect` folder; no call to Garmin); and right away when a sync reports
   that the login expired. The app never starts a sync by itself. Allow notifications for Solace in System Settings.
 - If the API server cannot start (for example the legacy-database guard), the app shows the error and quits; it does not retry.
