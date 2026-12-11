@@ -14,6 +14,7 @@ Rules:
 ## [Unreleased]
 
 ### Added
+- Standalone manga collection preview with ownership counts, volume filters and sample purchase and reading flows for PDA and Mac layouts.
 - A phone-sized Solace PDA with per-exercise Gym logging, session history, searchable Manga ownership and purchase dialogs for existing and new series.
 - The Mac app can use the shared Tailscale VPS database while serving the built interface locally.
 - Strength log at `/strength.html` with phone-sized controls, local drafts and offline reopening after the first online visit.
@@ -22,6 +23,7 @@ Rules:
 - BODY (#60): the PLAN note now renders as markdown (headings, lists, bold, tables, display-only task-list checkboxes; raw HTML stays off, only http(s) links are clickable). The demo seed includes a short fake plan.
 
 ### Changed
+- Manga series detail on PDA and Mac now shows collection counts and a volume grid with purchase and reading actions.
 - Manga purchases track ownership and purchase dates. Migration 24 clears stored manga prices and preserves the book and light-novel share of mixed purchases.
 
 ### Fixed

@@ -1,18 +1,33 @@
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { $, text, listButton, show } from './pda-ui.js';
 import { getJson, postJsonFull } from './tabs/parts.tsx';
+import { MangaSeriesDetail, newMangaRequestId } from './manga/MangaSeriesDetail.tsx';
 import { todayIso } from './tokens.ts';
 
 const normalize = (value) => (value ?? '').trim().toLocaleLowerCase();
 const sameSeries = (entry, candidate) => normalize(entry.title) === normalize(candidate.title) &&
   (!candidate.publisher || normalize(entry.publisher) === normalize(candidate.publisher));
 const volumeLabel = (number) => number === null ? 'One-shot' : `Volume ${number}`;
-const volumeFor = (entry, number) => entry.volumes.find((volume) => volume.number === number);
-const ownedCount = (entry) => entry.volumes.filter((volume) => volume.purchase).length;
-const newRequestId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+const ownedCount = (entry) => new Set(entry.volumes.filter((volume) => volume.purchase).map((volume) => volume.number)).size;
+
+function syncOwnedVolume(entry, update) {
+  const record = entry.volumes.find((volume) => volume.copyId != null && volume.copyId === update.copyId) ??
+    entry.volumes.find((volume) => volume.number === update.number && !volume.purchase);
+  const next = {
+    number: update.number, title: update.title ?? record?.title ?? null, recorded: true,
+    copyId: update.copyId, readStatus: update.readStatus, readDate: update.readDate, format: update.format ?? record?.format ?? null,
+    purchase: record?.purchase ?? { date: update.acquiredDate, shop: update.shop },
+  };
+  if (record) Object.assign(record, next);
+  else entry.volumes.push(next);
+}
 
 export function initManga() {
   let collection = [];
-  let series;
+  const detail = createRoot($('manga-detail'));
+  let detailVisit = 0;
   let draft;
   let review;
   let collectionRevision = 0;
@@ -83,49 +98,18 @@ export function initManga() {
   });
   $('collection-retry').addEventListener('click', loadCollection);
   function openDetail(entry) {
-    series = entry;
-    $('detail-title').textContent = entry.title;
-    $('detail-author').textContent = [entry.author, entry.edition].filter(Boolean).join(' · ');
-    $('detail-author').hidden = !$('detail-author').textContent;
-    $('purchase-success').textContent = '';
-    $('owned-count').textContent = `${ownedCount(entry)} owned`;
-    renderVolumes(false);
+    const series = {
+      ...entry,
+      volumes: entry.volumes.filter((volume) => volume.recorded).map((volume) => ({
+        ...volume, acquiredDate: volume.purchase?.date, shop: volume.purchase?.shop,
+      })),
+    };
+    // show() moves focus to the new detail heading immediately.
+    flushSync(() => detail.render(createElement(MangaSeriesDetail, {
+      key: ++detailVisit, series, pdaHeadingId: 'detail-title', onVolumeChange: (volume) => syncOwnedVolume(entry, volume),
+    })));
     show('detail');
   }
-
-  function renderVolumes(missingOnly) {
-    $('all-volumes').setAttribute('aria-pressed', String(!missingOnly));
-    $('missing-volumes').setAttribute('aria-pressed', String(missingOnly));
-    const volumes = [...series.volumes].sort((a, b) => a.number - b.number);
-    const shown = missingOnly ? volumes.filter((volume) => !volume.purchase) : volumes;
-    const rows = shown.map((volume) => {
-      const purchase = volume.purchase;
-      const name = volume.number == null ? volume.title || 'One-shot' : `Vol. ${volume.number}`;
-      if (!purchase) {
-        return listButton(name, 'Not owned', 'Log purchase ›', () => startPurchase(series, 'detail', volume.number));
-      }
-      const item = text('li', '');
-      const row = text('div', '', 'row volume');
-      const label = text('div', '');
-      label.append(text('strong', name));
-      if (volume.title && volume.number != null) label.append(text('small', volume.title));
-      const aside = text('div', '', 'amount');
-      aside.append(text('span', 'Owned', 'meta owned'));
-      const info = [purchase.shop, purchase.date].filter(Boolean).join(' · ');
-      if (info) label.append(text('small', info));
-      row.append(label, aside);
-      item.append(row);
-      return item;
-    });
-    $('volumes').replaceChildren(...rows);
-    $('volumes').hidden = rows.length === 0;
-    $('no-missing-volumes').textContent = missingOnly ? 'No missing volumes in this list.' : 'No volumes recorded yet.';
-    $('no-missing-volumes').hidden = rows.length !== 0;
-  }
-
-  $('all-volumes').addEventListener('click', () => renderVolumes(false));
-  $('missing-volumes').addEventListener('click', () => renderVolumes(true));
-  $('add-purchase').addEventListener('click', () => startPurchase(series, 'detail'));
 
   function showPurchaseStep(step) {
     const dialog = $('purchase-dialog');
@@ -161,12 +145,12 @@ export function initManga() {
   });
   $('manual-title-input').addEventListener('input', (event) => event.target.setCustomValidity(''));
 
-  function startPurchase(candidate, from, number) {
+  function startPurchase(candidate, from) {
     const matches = candidate.id ? [candidate] : collection.filter((entry) => sameSeries(entry, candidate));
     const existing = matches.length === 1 ? matches[0] : null;
     const entry = existing ?? candidate;
     const editingTitle = from === 'manual' && draft?.from === 'manual';
-    draft = { entry, from, oneShot: number === null };
+    draft = { entry, from };
     if (!editingTitle) review = null;
     $('purchase-series').textContent = entry.title;
     $('purchase-edition').textContent = entry.edition ?? '';
@@ -175,10 +159,8 @@ export function initManga() {
     $('purchase-back').hidden = from !== 'manual';
     if (!editingTitle) {
       $('purchase-form').reset();
-      $('purchase-volume').value = number ?? (existing ? '' : 1);
+      $('purchase-volume').value = existing ? '' : 1;
     }
-    $('purchase-volume').disabled = draft.oneShot;
-    $('purchase-volume').closest('label').hidden = draft.oneShot;
     showPurchaseStep('purchase');
   }
 
@@ -191,31 +173,31 @@ export function initManga() {
   $('purchase-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const { entry } = draft;
-    const number = draft.oneShot ? null : Number($('purchase-volume').value);
-    if (number !== null && (!Number.isSafeInteger(number) || number < 1)) {
+    const number = Number($('purchase-volume').value);
+    if (!Number.isSafeInteger(number) || number < 1) {
       $('purchase-error').textContent = 'Enter a positive whole volume number.';
       $('purchase-volume').focus();
       return;
     }
-    if (volumeFor(entry, number)?.purchase) {
+    if (entry.volumes.some((volume) => volume.number === number && volume.purchase)) {
       $('purchase-error').textContent = `${volumeLabel(number)} is already owned.`;
-      $(draft.oneShot ? 'purchase-dialog-title' : 'purchase-volume').focus();
+      $('purchase-volume').focus();
       return;
     }
     const identity = entry.id ? { seriesId: entry.id } : {
       title: entry.title, author: entry.author || null, publisher: entry.publisher || null,
-      coverUrl: entry.coverUrl || null, totalVolumesKnown: entry.isSeries ? entry.totalVolumes : null,
+      coverUrl: entry.coverUrl || null, totalVolumesKnown: entry.isSeries === false ? 1 : entry.totalVolumes ?? null,
     };
     const body = { ...identity, volumeNumber: number };
     $('purchase-error').textContent = '';
     // Editing and reviewing unchanged input after a lost response must replay the same operation.
     const signature = JSON.stringify(body);
-    const requestId = review?.signature === signature ? review.requestId : newRequestId();
+    const requestId = review?.signature === signature ? review.requestId : newMangaRequestId();
     review = { signature, requestId, body };
     $('review-series').textContent = entry.title;
     $('review-edition').textContent = entry.edition || '';
     $('review-edition').hidden = $('review-edition-label').hidden = !entry.edition;
-    $('review-volume').textContent = number ?? 'One-shot';
+    $('review-volume').textContent = number;
     $('review-note').textContent = entry.id ? 'This marks the volume Owned.' : 'This saves the new series and marks the volume Owned.';
     $('confirm').textContent = 'Confirm purchase';
     $('save-error').textContent = $('save-status').textContent = '';
@@ -241,24 +223,14 @@ export function initManga() {
     const entry = collection.find((item) => item.id === saved.seriesId) ?? draft.entry;
     if (!collection.includes(entry)) collection.push(entry);
     entry.id = saved.seriesId;
-    let volume = volumeFor(entry, number);
-    if (!volume) {
-      volume = { number };
-      entry.volumes.push(volume);
-    }
-    volume.purchase = { date: saved.date ?? todayIso() };
+    entry.totalVolumesKnown ??= review.body.totalVolumesKnown ?? null;
+    syncOwnedVolume(entry, { number, title: null, copyId: saved.copyId ?? null, readStatus: saved.readStatus ?? 'unread',
+      readDate: saved.readDate ?? null, format: null, acquiredDate: saved.date ?? todayIso() });
     $('purchase-dialog').close();
-    if (draft.from === 'detail') {
-      $('owned-count').textContent = `${ownedCount(entry)} owned`;
-      $('purchase-success').textContent = `Purchase saved. ${volumeLabel(number)} is now Owned.`;
-      renderVolumes(false);
-      $('purchase-success').focus();
-    } else {
-      $('series-search').value = entry.title;
-      renderCollection();
-      $('manga-success').textContent = `Purchase saved. ${entry.title} · ${volumeLabel(number)} is now Owned.`;
-      $('manga-success').focus();
-    }
+    $('series-search').value = entry.title;
+    renderCollection();
+    $('manga-success').textContent = `Purchase saved. ${entry.title} · ${volumeLabel(number)} is now Owned.`;
+    $('manga-success').focus();
   });
 
   return loadCollection;

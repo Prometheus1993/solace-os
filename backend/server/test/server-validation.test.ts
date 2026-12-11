@@ -175,6 +175,56 @@ describe('server write-route validation (security guards)', () => {
     expect(after.readCount).toBe(1);
   });
 
+  it('PDA collection shows edition metadata and the saved reading status of an owned volume', async () => {
+    const coverUrl = 'https://covers.example.test/night-rail.webp';
+    const created = await post('/api/series', {
+      canonicalTitle: 'Night Rail Omnibus', type: 'manga', englishPublisher: 'Example Press',
+      author: 'Mika Arai', coverUrl, totalVolumesKnown: 20,
+    });
+    const { id: seriesId } = await created.json() as { id: number };
+    const bought = await post('/api/pda-purchase', { seriesId, volumeNumber: 8, requestId: 'grid-purchase' });
+    expect(bought.status).toBe(200);
+    const receipt = await bought.json() as { copyId: number; readStatus: string; priceCents: number | null };
+    expect(receipt).toMatchObject({ copyId: expect.any(Number), readStatus: 'unread', priceCents: null });
+    const patched = await fetch(base + `/api/copies?id=${receipt.copyId}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ readStatus: 'reading' }),
+    });
+    expect(patched.status).toBe(200);
+    const collection = await (await fetch(base + '/api/pda-collection')).json() as { series: { id: number }[] };
+    expect(collection.series.find((entry) => entry.id === seriesId)).toMatchObject({
+      coverUrl, totalVolumesKnown: 20, edition: 'Example Press · omnibus',
+      volumes: expect.arrayContaining([
+        expect.objectContaining({ number: 7, recorded: false }),
+        expect.objectContaining({ number: 8, recorded: true, copyId: receipt.copyId, readStatus: 'reading' }),
+      ]),
+    });
+  });
+
+  it.each([
+    { title: 'The Greenhouse', totalVolumesKnown: 1, volumeNumber: null, requestId: 'grid-one-shot' },
+    { title: 'The Last Signal', totalVolumesKnown: null, volumeNumber: 4.5, requestId: 'grid-special' },
+    { title: 'The Prologue', totalVolumesKnown: null, volumeNumber: 0, requestId: 'grid-zero' },
+  ])('PDA purchase records $title at volume $volumeNumber without creating a price', async ({ title, totalVolumesKnown, volumeNumber, requestId }) => {
+    const created = await post('/api/series', { canonicalTitle: title, type: 'manga', totalVolumesKnown });
+    const { id: seriesId } = await created.json() as { id: number };
+    const bought = await post('/api/pda-purchase', { seriesId, volumeNumber, requestId });
+    expect(bought.status).toBe(200);
+    expect(await bought.json()).toMatchObject({ priceCents: null, readStatus: 'unread' });
+    expect((await series()).find((entry) => entry.id === seriesId)?.volumes).toMatchObject([{ volumeNumber, readStatus: 'unread' }]);
+  });
+
+  it('treats a numbered and unnumbered purchase as the same one-shot', async () => {
+    const created = await post('/api/series', {
+      canonicalTitle: 'A Standalone Manga', type: 'manga', totalVolumesKnown: 1,
+    });
+    const { id: seriesId } = await created.json() as { id: number };
+    const first = await post('/api/pda-purchase', { seriesId, volumeNumber: null, requestId: 'original-one-shot' });
+    expect(first.status).toBe(200);
+    const duplicate = await post('/api/pda-purchase', { seriesId, volumeNumber: 1, requestId: 'numbered-one-shot' });
+    expect(duplicate.status).toBe(409);
+    expect((await series()).find((entry) => entry.id === seriesId)?.volumes).toHaveLength(1);
+  });
+
   it('DELETE /api/series-lookup does NOT fall through to the series delete route (regression: routing data-loss)', async () => {
     const created = await post('/api/series', { canonicalTitle: 'MustSurvive', type: 'manga', ownedVolumes: 1 });
     const id = ((await created.json()) as { id: number }).id;

@@ -1,4 +1,4 @@
-import { resolveVolumePrice, type VolumeFormat } from '@solace/core';
+import { resolveVolumePrice, type PdaPurchaseReceipt, type ReadStatus, type VolumeFormat } from '@solace/core';
 import type { DB } from './connection.ts';
 import type { VolumeBuyInput, VolumeBuyResult } from '../volume-purchase.ts';
 
@@ -14,7 +14,6 @@ export interface PdaPurchaseInput {
 
 type SeriesRef = { id: number; type: 'manga' | 'book' | 'LN'; canonicalTitle: string; publisher: string | null; totalVolumesKnown: number | null };
 type VolumeRef = { id: number; publisher: string | null; format: VolumeFormat };
-type Receipt = { seriesId: number; priceCents: number | null; estimated: boolean; date: string };
 
 export class ArchivePurchases {
   constructor(private readonly db: DB) {}
@@ -48,18 +47,25 @@ export class ArchivePurchases {
       .get(volume.id) as { id: number; owned: number } | undefined;
   }
 
+  private purchaseVolume(series: SeriesRef, number: number | null) {
+    const volume = this.volume(series.id, number);
+    if (series.type !== 'manga' || series.totalVolumesKnown !== 1 || (number !== null && number !== 1)) return volume;
+    const alternate = this.volume(series.id, number === null ? 1 : null);
+    return this.copy(alternate)?.owned ? alternate : volume ?? alternate;
+  }
+
   quote(input: PdaPurchaseInput) {
     const series = this.match(input);
     if (series === 'ambiguous') return { error: 'Select the edition on your shelf.' } as const;
     if (!series && input.seriesId !== null) return { error: 'Series not found.' } as const;
-    const volume = series && this.volume(series.id, input.volumeNumber);
-    if (input.volumeNumber === null && !volume) return { error: 'One-shot volume not found.' } as const;
+    const volume = series && this.purchaseVolume(series, input.volumeNumber);
+    if (input.volumeNumber === null && !volume && series?.totalVolumesKnown !== 1) return { error: 'One-shot volume not found.' } as const;
     return { priceCents: null, owned: !!this.copy(volume)?.owned };
   }
 
   private record(series: SeriesRef, input: Omit<VolumeBuyInput, 'volumeNumber'> & { volumeNumber: number | null }): VolumeBuyResult {
-    const volume = this.volume(series.id, input.volumeNumber);
-    if (input.volumeNumber === null && !volume) return { ok: false, reason: 'not_found' };
+    const volume = this.purchaseVolume(series, input.volumeNumber);
+    if (input.volumeNumber === null && !volume && series.totalVolumesKnown !== 1) return { ok: false, reason: 'not_found' };
     const copy = this.copy(volume);
     if (copy?.owned) return { ok: false, reason: 'already_owned' };
     const now = Math.floor(Date.now() / 1000);
@@ -96,11 +102,11 @@ export class ArchivePurchases {
   }
 
   buy(input: PdaPurchaseInput, requestId: string, date: string) {
-    return this.db.transaction((): Receipt | { error: string; status: number } => {
+    return this.db.transaction((): PdaPurchaseReceipt | { error: string; status: number } => {
       const fingerprint = JSON.stringify(input);
       const replay = this.db.prepare('SELECT fingerprint, receipt FROM pda_purchase_requests WHERE request_id = ?')
         .get(requestId) as { fingerprint: string; receipt: string } | undefined;
-      if (replay) return replay.fingerprint === fingerprint ? JSON.parse(replay.receipt) as Receipt
+      if (replay) return replay.fingerprint === fingerprint ? JSON.parse(replay.receipt) as PdaPurchaseReceipt
         : { status: 409, error: 'This request ID belongs to another purchase.' };
       let series = this.match(input);
       if (series === 'ambiguous') return { status: 409, error: 'Select the edition on your shelf.' };
@@ -115,7 +121,10 @@ export class ArchivePurchases {
       if (!result.ok) return result.reason === 'not_found'
         ? { status: 404, error: 'One-shot volume not found.' }
         : { status: 409, error: 'This volume is already owned.' };
-      const receipt = { seriesId: series.id, priceCents: result.priceCents, estimated: result.estimated, date };
+      const reading = this.db.prepare('SELECT read_status AS readStatus, read_date AS readDate FROM copies WHERE id = ?')
+        .get(result.copyId) as { readStatus: ReadStatus; readDate: string | null };
+      const receipt = { seriesId: series.id, priceCents: result.priceCents, estimated: result.estimated, date,
+        copyId: result.copyId, ...reading };
       this.db.prepare('INSERT INTO pda_purchase_requests(request_id, copy_id, fingerprint, receipt) VALUES (?, ?, ?, ?)')
         .run(requestId, result.copyId, fingerprint, JSON.stringify(receipt));
       return receipt;
