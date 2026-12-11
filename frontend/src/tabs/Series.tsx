@@ -6,7 +6,7 @@ import { READ_STATUS_LABELS, SERIES_STATE_LABELS } from '../labels.ts';
 import { AccordionList, Card, Field, FilterTabs, getJson, InsetPanel, postJson, StatTile, TabShell, TileGrid } from './parts.tsx';
 import { archiveSpend } from './spend.ts';
 import { filterTabsFor, matcherFor, matchesQuery, type Kind, type SeriesFilter, type SeriesItem } from './series-filters.ts';
-import { centsToEurInput, nextToBuyList, parseEurToCents, spendSubtitle, toBuyTile } from './series-summary.ts';
+import { nextToBuyList, spendSubtitle, toBuyTile } from './series-summary.ts';
 
 type VolItem = SeriesItem['volumes'][number];
 type SortKey = 'recent' | 'title' | 'rating' | 'progress' | 'tobuy';
@@ -312,61 +312,30 @@ function CandidatePicker({ candidates, kind, onPick, onPickRelated }: { candidat
   );
 }
 
-/** GET /api/buy-volume?seriesId= — the price the confirm pre-fills (a price-table estimate). */
-interface BuyQuote {
-  volumeNumber: number | null;
-  priceCents: number | null;
-  basis: string | null;
-  publisherSlug: string | null;
-}
-
-/** The inline "Bought vol N?" confirm under a Next-to-buy row. The price field pre-fills with the
- *  price-table estimate; leaving it untouched records that estimate "(est.)", typing a different amount
- *  records a real receipt, and an empty field (no table) marks the volume owned without a price. */
+/** Confirm ownership of the next manga volume. */
 function BuyConfirm({ s, onBought, onCancel }: { s: SeriesItem; onBought: (flash: string) => Promise<void>; onCancel: () => void }) {
-  const [quote, setQuote] = useState<BuyQuote | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [price, setPrice] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-
+  const [next, setNext] = useState<{ volumeNumber: number | null } | null>();
   useEffect(() => {
-    let live = true;
-    void getJson<BuyQuote>(`/api/buy-volume?seriesId=${s.id}`).then((q) => {
-      if (!live) return;
-      setQuote(q);
-      setLoading(false);
-      if (q?.priceCents != null) setPrice(centsToEurInput(q.priceCents));
+    let active = true;
+    void getJson<{ volumeNumber: number | null }>(`/api/buy-volume?seriesId=${s.id}`).then((quote) => {
+      if (active) setNext(quote);
     });
-    return () => {
-      live = false;
-    };
+    return () => { active = false; };
   }, [s.id]);
 
-  const vol = quote?.volumeNumber ?? s.nextVolumeToBuy!;
-  const typed = price.trim() === '' ? null : parseEurToCents(price);
-  const invalid = price.trim() !== '' && typed == null;
-  // A receipt only when the user actually changed the pre-filled estimate. An emptied field still gets
-  // the server-side estimate (when there is one) — the hint says so rather than promising "no price".
-  const receipt = typed != null && typed !== quote?.priceCents;
-  const effective = typed ?? quote?.priceCents ?? null;
-  const hint = invalid
-    ? '⚠ invalid price'
-    : receipt
-      ? 'real price (receipt)'
-      : effective != null
-        ? `estimate${typed == null ? ` ${formatEur(effective)}` : ''} · ${quote?.publisherSlug ?? quote?.basis ?? 'price table'}`
-        : 'no price — owned only';
+  const vol = next?.volumeNumber ?? s.nextVolumeToBuy!;
+  const unavailable = next?.volumeNumber === null;
 
   async function confirm() {
-    if (invalid) return;
+    if (busy || unavailable || next === undefined) return;
     setBusy(true);
     setMsg('');
-    const m = await postJson('/api/buy-volume', 'POST', { seriesId: s.id, volumeNumber: vol, ...(receipt ? { priceCents: typed } : {}) });
+    const message = await postJson('/api/buy-volume', 'POST', { seriesId: s.id, volumeNumber: vol });
     setBusy(false);
-    if (m !== '') return setMsg(m);
-    const paid = effective != null ? ` · ${formatEur(effective)}${receipt ? '' : ' (est.)'}` : '';
-    await onBought(`✓ Bought ${s.title} vol ${vol}${paid}`);
+    if (message) return setMsg(message);
+    await onBought(`✓ Bought ${s.title} vol ${vol}`);
   }
 
   return (
@@ -375,24 +344,13 @@ function BuyConfirm({ s, onBought, onCancel }: { s: SeriesItem; onBought: (flash
         Bought vol {vol} of <b className="series-buyconfirm__title-bold">{s.title}</b>?
       </div>
       <div className="series-buyconfirm__row">
-        <div className="series-buyconfirm__price-field">
-          <Field label="Price (€)">
-            <input
-              className="parts-input series-buyconfirm__price-input"
-              inputMode="decimal"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') void confirm(); }}
-              placeholder={loading ? '…' : '10,99'}
-            />
-          </Field>
-        </div>
-        <button className="parts-button series-buyconfirm__confirm-btn" disabled={busy || loading || invalid} onClick={() => void confirm()}>
+        <button className="parts-button series-buyconfirm__confirm-btn" disabled={busy || unavailable || next === undefined} onClick={() => void confirm()}>
           {busy ? '…' : '✓ Yes, bought'}
         </button>
         <button className="parts-button series-buyconfirm__cancel-btn" onClick={onCancel}>Cancel</button>
       </div>
-      <div className={`series-buyconfirm__hint${invalid || msg ? ' is-danger' : ''}`}>{msg || (loading ? 'fetching price…' : hint)}</div>
+      {msg && <div className="series-buyconfirm__hint is-danger" role="alert">{msg}</div>}
+      {unavailable && <div className="series-buyconfirm__hint" role="status">No remaining volumes to buy.</div>}
     </InsetPanel>
   );
 }
@@ -400,7 +358,7 @@ function BuyConfirm({ s, onBought, onCancel }: { s: SeriesItem; onBought: (flash
 /** The "Next to buy" card: the ordered `nextToBuyList` as uniform, cover-led rows in ONE scroll area
  *  (it takes the height of its slot). Every row is rendered — nothing is ever silently capped (the old
  *  `.slice(0, 12)` hid 15 of 27 series). Tapping a row opens {@link BuyConfirm} under it (one at a time);
- *  confirming marks that volume owned + records its price, then the dashboard reloads. Rows carry exactly
+ *  confirming marks that volume owned, then the dashboard reloads. Rows carry exactly
  *  one gold element (the BuyChip CTA); the cover and title stay neutral. */
 function NextToBuyCard({ list, onReload }: { list: SeriesItem[]; onReload: () => void | Promise<void> }) {
   const ordered = nextToBuyList(list);
@@ -775,7 +733,7 @@ export function Series({ dto, onReload, kind, detailId, onOpen, onBack }: { dto:
             <StatTile label="On shelf" value={String(list.length)} sub="books + light novels" />
           </>
         )}
-        <StatTile label="Σ spent" value={formatEur(totalSpent)} sub={spendSubtitle(totalSpent, estSpent)} />
+        {kind === 'book' && <StatTile label="Σ spent" value={formatEur(totalSpent)} sub={spendSubtitle(totalSpent, estSpent)} />}
       </TileGrid>
 
       {kind === 'manga' && buyTile.seriesCount > 0 && <NextToBuyCard list={list} onReload={onReload} />}

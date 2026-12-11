@@ -1,4 +1,4 @@
-import { detectEdition, volumePricePaid, type Copy, type MangaCollection, type MangaCollectionCopy, type Repository } from '@solace/core';
+import { detectEdition, type Copy, type MangaCollection, type MangaCollectionCopy, type Repository } from '@solace/core';
 
 function groupBy<T, K>(rows: T[], keyOf: (row: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
@@ -12,11 +12,10 @@ function groupBy<T, K>(rows: T[], keyOf: (row: T) => K): Map<K, T[]> {
 }
 
 async function readCollection(repo: Repository) {
-  const [series, volumes, copies, purchases, purchaseItems] = await Promise.all([
-    repo.listSeries(), repo.listVolumes(), repo.listCopies(), repo.listPurchases(), repo.listPurchaseItems(),
+  const [series, volumes, copies, purchases] = await Promise.all([
+    repo.listSeries(), repo.listVolumes(), repo.listCopies(), repo.listPurchases(),
   ]);
   const purchaseById = new Map(purchases.map((purchase) => [purchase.id, purchase]));
-  const purchaseCopies = groupBy(copies, (copy) => copy.purchaseId);
   const copiesByVolume = groupBy(copies.filter((copy) => copy.owned), (copy) => copy.volumeId);
   const volumesBySeries = groupBy(volumes, (volume) => volume.seriesId);
 
@@ -27,11 +26,10 @@ async function readCollection(repo: Repository) {
       volumes: (volumesBySeries.get(entry.id) ?? []).map((volume) => {
         const owned = (copiesByVolume.get(volume.id) ?? []).map((copy: Copy): MangaCollectionCopy => {
           const purchase = copy.purchaseId === null ? undefined : purchaseById.get(copy.purchaseId);
-          const price = purchase && volumePricePaid(volume.id, purchaseCopies.get(purchase.id) ?? [], [purchase], purchaseItems);
           return {
             id: copy.id, volumeNumber: volume.volumeNumber, title: volume.title,
             acquiredDate: purchase?.date ?? copy.acquiredDate, shop: purchase?.estimated ? null : purchase?.source ?? null,
-            pricePaid: price ? { amountCents: price.amountCents, estimated: price.estimated } : null,
+            pricePaid: null,
           };
         });
         return { volume, owned };
@@ -63,7 +61,7 @@ export async function listPdaCollection(repo: Repository) {
       const item = { number: volume.volumeNumber, title: volume.title };
       if (!owned.length) visible.push(item);
       for (const copy of owned) visible.push({ ...item, purchase: {
-        cents: copy.pricePaid?.amountCents ?? null, estimated: copy.pricePaid?.estimated ?? false,
+        cents: null, estimated: false,
         date: copy.acquiredDate, shop: copy.shop,
       } });
     }

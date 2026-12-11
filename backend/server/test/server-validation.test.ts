@@ -226,7 +226,7 @@ describe('server write-route validation (security guards)', () => {
   });
 
   it('buy-volume: GET quotes the next volume, POST marks it owned + prices it (estimate, then a receipt)', async () => {
-    const s = await post('/api/series', { canonicalTitle: 'BuyFlowSeries', type: 'manga', publicationStatus: 'ongoing', totalVolumesKnown: 10, ownedVolumes: 3, englishPublisher: 'Example Press' });
+    const s = await post('/api/series', { canonicalTitle: 'BuyFlowSeries', type: 'LN', publicationStatus: 'ongoing', totalVolumesKnown: 10, ownedVolumes: 3, englishPublisher: 'Example Press' });
     const seriesId = ((await s.json()) as { id: number }).id;
 
     const quoteRes = await fetch(base + `/api/buy-volume?seriesId=${seriesId}`);

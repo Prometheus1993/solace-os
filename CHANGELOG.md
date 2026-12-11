@@ -22,7 +22,7 @@ Rules:
 - BODY (#60): the PLAN note now renders as markdown (headings, lists, bold, tables, display-only task-list checkboxes; raw HTML stays off, only http(s) links are clickable). The demo seed includes a short fake plan.
 
 ### Changed
-- The PDA Manga view records ownership and purchase dates without showing prices or estimating them for new purchases.
+- Manga purchases track ownership and purchase dates. Migration 24 clears stored manga prices and preserves the book and light-novel share of mixed purchases.
 
 ### Fixed
 - BODY (#60): a long PLAN note now scrolls inside its own card instead of being cut off; the title and the Edit button stay visible, and the edit box fills the card.

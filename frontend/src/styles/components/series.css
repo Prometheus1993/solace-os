@@ -87,8 +87,6 @@
 .series-buyconfirm__title { font-family: var(--font-body); font-size: 13.5px; color: var(--color-text-1); margin-bottom: 10px; }
 .series-buyconfirm__title-bold { font-weight: 500; }
 .series-buyconfirm__row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-.series-buyconfirm__price-field { flex: 0 1 150px; }
-.series-buyconfirm__price-input { font-variant-numeric: tabular-nums; }
 .series-buyconfirm__confirm-btn { background: var(--color-cyan); color: var(--color-text-on-accent); }
 .series-buyconfirm__cancel-btn { color: var(--color-text-2); border-color: var(--color-border); }
 .series-buyconfirm__hint { font-family: var(--font-mono); font-size: 11px; margin-top: 8px; color: var(--color-text-2); }

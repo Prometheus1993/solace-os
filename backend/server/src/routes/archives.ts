@@ -267,8 +267,7 @@ export function archivesRoutes({ repo, clock, fetch: fetchImpl = fetch }: Deps):
       },
     },
 
-    // "Did you buy this?" from the Next-to-buy card: GET quotes the series' next volume (price-table
-    // estimate), POST marks one volume owned + records its Purchase (a typed price = a real receipt).
+    // GET returns the next volume. POST marks it owned. Book and light-novel purchases can also record a price.
     '/api/buy-volume': {
       GET: async ({ res, url }) => {
         const seriesId = need(posInt(Number(new URL(url, 'http://localhost').searchParams.get('seriesId'))), 'need ?seriesId=');

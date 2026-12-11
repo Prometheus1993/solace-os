@@ -157,6 +157,7 @@ describe('series DTO slice — manga (deterministic over asOf)', () => {
     // Regression (defect: volumePricePaid divided by `purchaseItems.length || 1`, so with zero item
     // rows every volume reported the FULL box total and series.totalSpentCents was 3× the real spend).
     const { series, volumes, copies } = mangaFixture({ id: 1, owned: 3, read: 0, total: 3 });
+    series[0]!.type = 'LN';
     const purchase = { id: 1, date: '2026-01-01', source: 'bol', totalPrice: 3000, currency: 'EUR', type: 'box' as const, estimated: false, notes: null, createdAt: 0 };
     copies.forEach((c) => (c.purchaseId = 1));
     const dto = buildDashboard(baseInput({ series, volumes, copies, purchases: [purchase], purchaseItems: [] }));
