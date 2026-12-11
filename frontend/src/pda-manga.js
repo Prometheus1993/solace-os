@@ -1,6 +1,6 @@
 import { $, text, listButton, show } from './pda-ui.js';
 import { getJson, postJsonFull } from './tabs/parts.tsx';
-import { formatEur as formatPrice, todayIso } from './tokens.ts';
+import { todayIso } from './tokens.ts';
 
 const normalize = (value) => (value ?? '').trim().toLocaleLowerCase();
 const sameSeries = (entry, candidate) => normalize(entry.title) === normalize(candidate.title) &&
@@ -17,7 +17,6 @@ export function initManga() {
   let review;
   let collectionRevision = 0;
   let catalogRevision = 0;
-  let quoteRevision = 0;
   let catalogTimer;
 
   function renderCollection() {
@@ -114,10 +113,6 @@ export function initManga() {
       aside.append(text('span', 'Owned', 'meta owned'));
       const info = [purchase.shop, purchase.date].filter(Boolean).join(' · ');
       if (info) label.append(text('small', info));
-      if (purchase.cents != null) {
-        aside.append(text('small', formatPrice(purchase.cents), 'price'));
-        if (purchase.estimated) aside.append(text('small', 'Estimated', 'warn'));
-      }
       row.append(label, aside);
       item.append(row);
       return item;
@@ -149,7 +144,6 @@ export function initManga() {
     $('manual-title-input').setCustomValidity('');
     showPurchaseStep('manual');
   });
-  $('purchase-dialog').addEventListener('close', () => { quoteRevision++; });
   $('purchase-dialog').addEventListener('cancel', (event) => {
     if ($('purchase-close').disabled) event.preventDefault();
   });
@@ -172,7 +166,6 @@ export function initManga() {
     const existing = matches.length === 1 ? matches[0] : null;
     const entry = existing ?? candidate;
     const editingTitle = from === 'manual' && draft?.from === 'manual';
-    quoteRevision++;
     draft = { entry, from, oneShot: number === null };
     if (!editingTitle) review = null;
     $('purchase-series').textContent = entry.title;
@@ -186,28 +179,19 @@ export function initManga() {
     }
     $('purchase-volume').disabled = draft.oneShot;
     $('purchase-volume').closest('label').hidden = draft.oneShot;
-    $('price-hint').textContent = 'Leave blank to see the estimate for this volume.';
     showPurchaseStep('purchase');
   }
 
-  $('purchase-back').addEventListener('click', () => {
-    quoteRevision++;
-    showPurchaseStep('manual');
-  });
+  $('purchase-back').addEventListener('click', () => showPurchaseStep('manual'));
   $('review-back').addEventListener('click', () => showPurchaseStep('purchase'));
   $('purchase-form').addEventListener('input', () => {
-    quoteRevision++;
     $('purchase-error').textContent = '';
-    $('price-hint').textContent = 'Leave blank to see the estimate for this volume.';
   });
 
-  $('purchase-form').addEventListener('submit', async (event) => {
+  $('purchase-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const revision = ++quoteRevision;
     const { entry } = draft;
     const number = draft.oneShot ? null : Number($('purchase-volume').value);
-    const price = $('purchase-price').value.trim().replace(',', '.');
-    const paid = price ? Math.round(Number(price) * 100) : null;
     if (number !== null && (!Number.isSafeInteger(number) || number < 1)) {
       $('purchase-error').textContent = 'Enter a positive whole volume number.';
       $('purchase-volume').focus();
@@ -218,36 +202,20 @@ export function initManga() {
       $(draft.oneShot ? 'purchase-dialog-title' : 'purchase-volume').focus();
       return;
     }
-    if (price && (!/^\d+(?:\.\d{1,2})?$/.test(price) || !Number.isSafeInteger(paid) || paid < 1)) {
-      $('purchase-error').textContent = 'Enter a price above €0 with up to two decimal places.';
-      $('purchase-price').focus();
-      return;
-    }
     const identity = entry.id ? { seriesId: entry.id } : {
       title: entry.title, author: entry.author || null, publisher: entry.publisher || null,
       coverUrl: entry.coverUrl || null, totalVolumesKnown: entry.isSeries ? entry.totalVolumes : null,
     };
-    const body = { ...identity, volumeNumber: number, priceCents: paid };
+    const body = { ...identity, volumeNumber: number };
     $('purchase-error').textContent = '';
-    $('price-hint').textContent = 'Checking this volume…';
-    const quote = await postJsonFull('/api/pda-quote', body);
-    if (revision !== quoteRevision || !$('purchase-dialog').open) return;
-    $('price-hint').textContent = 'Leave blank to see the estimate for this volume.';
-    if (!quote || quote.error || quote.owned) {
-      $('purchase-error').textContent = quote?.owned ? `${volumeLabel(number)} is already owned.` :
-        quote?.error || 'Couldn’t check this volume. Retry with Review purchase.';
-      return;
-    }
     // Editing and reviewing unchanged input after a lost response must replay the same operation.
     const signature = JSON.stringify(body);
     const requestId = review?.signature === signature ? review.requestId : newRequestId();
     review = { signature, requestId, body };
-    const cents = paid ?? quote.priceCents;
     $('review-series').textContent = entry.title;
     $('review-edition').textContent = entry.edition || '';
     $('review-edition').hidden = $('review-edition-label').hidden = !entry.edition;
     $('review-volume').textContent = number ?? 'One-shot';
-    $('review-price').textContent = cents == null ? 'No price available' : `${formatPrice(cents)} · ${paid == null ? 'Estimated' : 'Paid'}`;
     $('review-note').textContent = entry.id ? 'This marks the volume Owned.' : 'This saves the new series and marks the volume Owned.';
     $('confirm').textContent = 'Confirm purchase';
     $('save-error').textContent = $('save-status').textContent = '';
@@ -278,7 +246,7 @@ export function initManga() {
       volume = { number };
       entry.volumes.push(volume);
     }
-    volume.purchase = { cents: saved.priceCents, estimated: saved.estimated, date: saved.date ?? todayIso() };
+    volume.purchase = { date: saved.date ?? todayIso() };
     $('purchase-dialog').close();
     if (draft.from === 'detail') {
       $('owned-count').textContent = `${ownedCount(entry)} owned`;
